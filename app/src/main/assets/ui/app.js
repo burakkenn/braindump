@@ -148,12 +148,22 @@ function job(id) {
     (S.thoughts.some(t => t.id === j.thought) ? `<button class="lk" style="margin-top:18px" data-th="${j.thought}"><span>Bu işin çıktığı düşünceyi aç</span></button>` : '') +
     `<div class="ac"><button data-save="${id}">Kaydet</button><button class="del" data-jdel="${id}">İşi sil</button></div>`, 'Vazgeç');
 }
+const LEVEL = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' }, HINT = { astra: 'En güçlüsü, kotayı en çok harcayan', sol: 'Bu iş için önerim', terra: 'Sol’dan daha az harcar', luna: 'En az harcayan, basit işler için' };
+function model() {
+  const c = S.models.find(m => m.id === S.model);
+  open('model', `<h1>Model</h1>` + (c ? `<div role="radiogroup" aria-label="Model" style="margin-top:12px">${S.models.map(m => `<button class="op" role="radio" aria-checked="${m === c}" data-model="${esc(m.id)}"><i></i><span>${esc(m.name)}${HINT[m.family] ? `<small>${HINT[m.family]}</small>` : ''}</span></button>`).join('')}</div>` +
+    (c.levels.length ? `<h2>Ne kadar düşünsün?</h2><div class="seg" role="radiogroup" aria-label="Ne kadar düşünsün?">${c.levels.map(l => `<button role="radio" aria-checked="${l === S.effort}" data-level="${l}">${LEVEL[l]}</button>`).join('')}</div>` +
+      (S.effortOff ? '<p class="err" role="alert">Hesabın bu seviyeyi kabul etmedi. Model kendi ayarıyla düşünüyor.</p>' : '<p class="hint">Yüksek daha uzun sürer ve kotandan daha çok yer.</p>') : '')
+    : '<p class="none">Modelleri ChatGPT’den alıyorum. İnternetin açık olsun.</p>'), 'Tamam');
+}
 function settings() {
+  const mo = S.models.find(m => m.id === S.model);
   const ai = [['ChatGPT', 'Plus hesabınla çalışır'], ['Claude', 'Sonraki sürümde', 1], ['Ücretsiz modeller', 'Sonraki sürümde', 1]];
   const acc = S.signedIn ? `<p>Bağlısın${S.email ? ': ' + esc(S.email) : ''}</p><div class="ac"><button class="lt" data-logout>Bağlantıyı kes</button></div>`
     : S.waiting ? `<p>Tarayıcıda girişi tamamla, sonra buraya dön.</p><label for="pa">Tarayıcı “siteye ulaşılamıyor” derse üstteki adresi buraya yapıştır. Bu adresi kimseyle paylaşma.</label><input class="fld" id="pa" type="text" autocomplete="off" autocapitalize="none" placeholder="http://127.0.0.1…"><div class="ac"><button data-paste>Adresi kullan</button><button class="lt" data-cancel>Vazgeç</button></div>`
     : `<p>Bağlı değilsin. Yazdıkların kaydedilir ama okunmaz.</p><div class="ac"><button data-login>ChatGPT’ye bağlan</button></div>`;
   open('set', `<h1>Ayarlar</h1><h2>Yapay zekâ</h2><div role="radiogroup" aria-label="Yapay zekâ">${ai.map((o, i) => `<button class="op" role="radio" aria-checked="${!i}" ${o[2] ? 'disabled' : ''}><i></i><span>${o[0]}<small>${o[1]}</small></span></button>`).join('')}</div>` +
+    (S.signedIn ? `<h2>Model</h2><button class="lk go2" data-models><span>${mo ? esc(mo.name) : 'Model seç'}${mo && S.effort ? `<small>${S.effortOff ? 'Modelin kendi ayarı' : LEVEL[S.effort] + ' düşünme'}</small>` : ''}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` : '') +
     `<h2>Hakkımda</h2><button class="lk go2" data-about><span>ChatGPT seni buradan tanır<small>${S.about ? 'Yazılı, dokunup düzenleyebilirsin' : 'Henüz boş'}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` +
     `<h2>ChatGPT hesabı</h2>${acc}${loginError ? `<p class="err" role="alert">${esc(loginError)}</p>` : ''}` +
     `<h2>Sabah hatırlatması</h2><p class="hint">Tarihi gelen işleri o sabah bildirir.</p><div class="row"><input class="fld" id="rt" type="time" aria-label="Hatırlatma saati" value="${S.remind || '09:00'}" ${S.remind ? '' : 'disabled'}><button class="pl" data-remind>${S.remind ? 'Kapat' : 'Aç'}</button></div>` +
@@ -173,7 +183,7 @@ $('w').onsubmit = e => { e.preventDefault(); const s = $('tx').value.trim(); if 
 $('tx').oninput = () => { S.draft = $('tx').value; call('draft', { text: S.draft }); size() };
 $('q').oninput = () => { limit = 200; find() };
 $('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur() };
-$('gear').onclick = () => { loginError = ''; settings() };
+$('gear').onclick = () => { loginError = ''; settings(); if (S.signedIn) call('models') };
 $('dg').onclick = e => { if (e.target === $('dg') && !(dlg === 'hak' && $('ab').value !== (S.about || ''))) $('dg').close() };
 $('dg').addEventListener('change', e => { if (e.target.id === 'rt' && e.target.value) { call('remind', { time: e.target.value }); load(); settings() } });
 function login() { loginError = ''; try { call('login') } catch (e) { loginError = 'Giriş başlatılamadı, yeniden dene.' } load(); settings() }
@@ -181,7 +191,10 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, id = k => +d[k];
   if (d.tab) show(d.tab);
   else if (b.id === 'new') { blank(); $('tx').focus() }
-  else if ('shut' in d) $('dg').close();
+  else if ('shut' in d) { if (dlg === 'model') settings(); else $('dg').close() }
+  else if ('models' in d) { model(); if (!S.models.length) call('models') }
+  else if (d.model) { call('model', { id: d.model }); load(); model() }
+  else if (d.level) { call('effort', { level: d.level }); load(); model() }
   else if (d.ck) { const j = S.jobs.find(j => j.id === id('ck')), n = !j.done; call('jobDone', { id: j.id, done: n }); load(); if (n) toast('Bitti', () => call('jobDone', { id: j.id, done: false })) }
   else if (d.job) job(id('job'));
   else if (d.th) thought(id('th'));
@@ -218,9 +231,10 @@ document.addEventListener('click', e => {
 window.onNative = (n, o) => {
   if (n === 'changed') load();
   else if (n === 'login') { load(); loginError = o.error || ''; if (loginError) settings(); else { if (dlg === 'set') $('dg').close(); toast('ChatGPT’ye bağlandın') } }
+  else if (n === 'models') { load(); if (dlg === 'model') model(); else if (dlg === 'set' && !$('dg').querySelector('input:focus')) settings() }
   else if (n === 'search') { if (found && found.q === o.q) { found = o; find() } }
   else if (n === 'toast') { load(); if (dlg === 'set') settings(); $('dg').open && $('dg').close(); toast(o.text) }
-  else if (n === 'fresh') { if ($('dg').open && dlg !== 'set' && dlg !== 'hak') $('dg').close(); load(); blank(); show('yaz', 1) }
+  else if (n === 'fresh') { if ($('dg').open && dlg !== 'set' && dlg !== 'hak' && dlg !== 'model') $('dg').close(); load(); blank(); show('yaz', 1) }
   else if (n === 'tab') { if ($('dg').open) $('dg').close(); show(o.tab, 1) }
   else if (n === 'insets') { st.style.setProperty('--st', o.top + 'px'); st.style.setProperty('--sb', o.bottom + 'px') }
 };

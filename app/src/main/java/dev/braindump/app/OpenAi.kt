@@ -25,7 +25,7 @@ interface Http {
     fun token(params: Map<String, String>): JSONObject
     fun revoke(params: Map<String, String>)
     fun jwks(): JSONObject
-    fun models(access: String): List<String>
+    fun models(access: String): List<Model>
     fun respond(access: String, body: JSONObject): String
 }
 
@@ -55,7 +55,10 @@ object RealHttp : Http {
     override fun revoke(params: Map<String, String>) { open(REVOKE_URL).post("application/x-www-form-urlencoded", form(params)).ok() }
     override fun jwks() = open(JWKS_URL).json()
     override fun models(access: String) =
-        open("$API/models", access).json().getJSONArray("models").objects().filter { it.optString("visibility") == "list" }.map { it.getString("slug") }
+        open("$API/models", access).json().getJSONArray("models").objects().filter { it.optString("visibility") == "list" }.map { m ->
+            val l = m.optJSONArray("supported_reasoning_levels") ?: JSONArray()
+            Model(m.getString("slug"), (0 until l.length()).mapNotNull { i -> (l.optJSONObject(i)?.optString("effort") ?: l.optString(i)).ifEmpty { null } })
+        }
 
     override fun respond(access: String, body: JSONObject): String {
         val c = open("$API/responses", access)
@@ -100,30 +103,35 @@ sealed class AiProblem(m: String) : Exception(m) {
 /** Yapay zekâ seçeneklerinin ortak yüzü. Claude ve diğerleri sonra buraya eklenir. */
 interface Ai { fun ask(q: Question): String }
 
-class ChatGpt(private val auth: Auth, private val http: Http, private val getModel: () -> String?, private val setModel: (String?) -> Unit) : Ai {
-    private fun body(model: String, q: Question) = JSONObject().put("model", model).put("instructions", q.rules).put("store", false).put("stream", true)
+class ChatGpt(private val auth: Auth, private val http: Http, private val models: Models) : Ai {
+    private fun body(model: String, effort: String?, q: Question) = JSONObject().put("model", model).put("instructions", q.rules).put("store", false).put("stream", true)
         .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", q.input.toString())))
         .put("text", JSONObject().put("format", JSONObject().put("type", "json_schema").put("name", q.name).put("strict", true).put("schema", q.schema)))
-
-    private fun model(access: String) = getModel() ?: (http.models(access).firstOrNull() ?: throw AiProblem.Broken("model yok")).also(setModel)
+        .apply { if (effort != null) put("reasoning", JSONObject().put("effort", effort)) }
 
     override fun ask(q: Question): String {
-        var retried = false
+        var renewed = false; var plain = false
+        var tried: Pair<Model, String?>? = null
         while (true) {
             try {
                 val access = auth.access()
-                return http.respond(access, body(model(access), q))
+                if (plain || models.list().isEmpty()) models.save(http.models(access))
+                val m = models.current() ?: throw AiProblem.Broken("model yok")
+                val e = if (plain || models.rejected(m)) null else models.effort(m)
+                if (!plain) tried = m to e
+                val r = http.respond(access, body(m.id, e, q))
+                // Aynı model yalnızca seviye gönderilmeyince çalıştıysa sorun seviyededir.
+                if (plain) tried?.let { (was, level) -> if (was.id == m.id && level != null) models.reject(m, level) }
+                return r
             } catch (e: ApiError) {
                 val code = e.code.orEmpty()
                 when {
                     e.status == 429 || "limit" in code || "quota" in code -> throw AiProblem.Quota()
                     e.status >= 500 -> throw AiProblem.Offline()
-                    retried -> throw if (e.status == 401) AiProblem.NeedLogin() else AiProblem.Broken(e.message!!)
-                    e.status == 401 -> auth.expire()
-                    e.status in 400..499 -> setModel(null)
+                    e.status == 401 -> { if (renewed) throw AiProblem.NeedLogin(); renewed = true; auth.expire() }
+                    e.status in 400..499 && !plain -> plain = true
                     else -> throw AiProblem.Broken(e.message!!)
                 }
-                retried = true
             } catch (e: IOException) { throw AiProblem.Offline() }
         }
     }

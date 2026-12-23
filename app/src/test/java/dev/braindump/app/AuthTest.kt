@@ -31,7 +31,7 @@ class AuthTest {
     private class Mem(var o: JSONObject = JSONObject()) : Vault { override fun load() = o; override fun save(o: JSONObject) { this.o = o } }
     private inner class Fake : Http {
         val calls = mutableListOf<Map<String, String>>(); var token: (Map<String, String>) -> JSONObject = { JSONObject() }
-        var respond: (String, JSONObject) -> String = { _, _ -> "ok" }; var models = listOf("m1"); var modelCalls = 0; val revoked = mutableListOf<String>()
+        var respond: (String, JSONObject) -> String = { _, _ -> "ok" }; var models = listOf(Model("m1")); var modelCalls = 0; val revoked = mutableListOf<String>()
         override fun token(params: Map<String, String>): JSONObject { calls += params; return token.invoke(params) }
         override fun revoke(params: Map<String, String>) { revoked += params.getValue("token") }
         override fun jwks() = jwks
@@ -99,8 +99,9 @@ class AuthTest {
     @Test fun logoutRevokes() { val a = Auth(signedIn(), http) { now }; a.logout(); assertFalse(a.signedIn); assertEquals(listOf("r1"), http.revoked) }
 
     private val q = Question("n", "kural", JSONObject(), JSONObject())
-    private var model: String? = null
-    private fun gpt() = ChatGpt(Auth(signedIn(), http) { now }, http, { model }, { model = it })
+    private val mem = mutableMapOf<String, String?>()
+    private val models = Models(mem::get) { k, v -> mem[k] = v }
+    private fun gpt() = ChatGpt(Auth(signedIn(), http) { now }, http, models)
 
     @Test fun requestIsNotStored() { var b = JSONObject(); http.respond = { _, x -> b = x; "ok" }; gpt().ask(q); assertFalse(b.getBoolean("store")); assertEquals("m1", b.getString("model")) }
 
@@ -113,7 +114,29 @@ class AuthTest {
 
     @Test fun retriesWithFreshTokenAndModel() {
         http.token = { JSONObject().put("access_token", "a2") }; http.respond = { a, _ -> if (a == "a1") throw ApiError(401, null, "") else "ok" }; assertEquals("ok", gpt().ask(q))
-        model = "eski"; http.models = listOf("yeni"); http.respond = { _, b -> if (b.getString("model") == "eski") throw ApiError(404, "model_not_found", "") else "ok" }; assertEquals("ok", gpt().ask(q)); assertEquals("yeni", model)
+        models.save(listOf(Model("eski"))); http.models = listOf(Model("yeni")); http.respond = { _, b -> if (b.getString("model") == "eski") throw ApiError(404, "model_not_found", "") else "ok" }; assertEquals("ok", gpt().ask(q)); assertEquals("yeni", models.current()!!.id); assertFalse(models.rejected(Model("yeni")))
+    }
+
+    private val all = listOf(Model("gpt-6.3-astra", listOf("low", "medium")), Model("gpt-6.2-astra"), Model("gpt-6.1-sol"), Model("gpt-6.10-sol", listOf("low", "medium", "high", "max")), Model("gpt-6-luna"))
+    @Test fun choosesNewestSolAndKeepsPick() {
+        models.save(all); assertEquals(all, models.list())
+        assertEquals("gpt-6.10-sol", models.current()!!.id); assertEquals("Sol 6.10", models.current()!!.name); assertEquals("medium", models.effort(models.current()!!))
+        assertEquals(listOf("gpt-6.3-astra", "gpt-6.10-sol", "gpt-6-luna"), models.shown().map { it.id })
+        models.pick("gpt-6.1-sol"); models.pickEffort("high"); assertEquals("gpt-6.1-sol", models.current()!!.id); assertTrue(models.shown().any { it.id == "gpt-6.1-sol" })
+        assertEquals("medium", models.effort(all[0])); assertThrows(IllegalArgumentException::class.java) { models.pick("yok") }
+        models.save(all.drop(3)); assertEquals("gpt-6.10-sol", models.current()!!.id)
+    }
+
+    @Test fun sendsChoice() {
+        http.models = all; var b = JSONObject(); http.respond = { _, x -> b = x; "ok" }; gpt().ask(q)
+        assertEquals("gpt-6.10-sol", b.getString("model")); assertEquals("medium", b.getJSONObject("reasoning").getString("effort"))
+        models.pick("gpt-6.3-astra"); models.pickEffort("low"); gpt().ask(q); assertEquals("gpt-6.3-astra", b.getString("model")); assertEquals("low", b.getJSONObject("reasoning").getString("effort"))
+    }
+
+    @Test fun refusedEffortIsRemembered() {
+        http.models = all; var n = 0; http.respond = { _, x -> n++; if (x.has("reasoning")) throw ApiError(400, "unsupported_value", "") else "ok" }
+        assertEquals("ok", gpt().ask(q)); assertEquals(2, n); assertTrue(models.state(JSONObject()).getBoolean("effortOff"))
+        gpt().ask(q); assertEquals(3, n); models.pickEffort("high"); assertFalse(models.state(JSONObject()).getBoolean("effortOff"))
     }
 
     @Test fun streamNeedsCompletion() {

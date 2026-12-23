@@ -50,6 +50,8 @@ Uygulama kapanıp açıldığında ya da 5 dakika arka planda kaldığında ekra
 
 **Hakkımda.** Ayarlardan açılır. Kullanıcının kendini anlattığı yazıdır (en çok 10.000 karakter), her istekle ChatGPT'ye arka plan bilgisi olarak gider ve yedeğe girer. İçinden iş ya da bağ çıkarılmaz. Önizleme: `docs/hakkimda/onizleme.png`.
 
+**Model.** Ayarlardan açılır. Hesapta açık her model ailesinin en yenisi ve düşünme seviyesi (Düşük, Orta, Yüksek) seçilir. Başlangıç: en yeni Sol, Orta. Hesap seviyeyi kabul etmezse seviye gönderilmez ve ekran bunu söyler. Önizleme: `docs/model-widget/model.png`.
+
 **Ayarlar.** Yapay zekâ seçimi, ChatGPT girişi ve çıkışı, yedek al, yedeği geri yükle, hatırlatma saati.
 
 ## Nasıl çalışır

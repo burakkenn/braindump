@@ -1,0 +1,37 @@
+// Model seçimi ve widget önizlemesi. Çalıştırma: node docs/model-widget/onizleme.cjs
+const { chromium } = require('C:/claude_code/simlink/web/node_modules/playwright');
+const fs = require('fs'), path = require('path');
+const UI = path.join(__dirname, '../../app/src/main/assets/ui'), T = { html: 'text/html', css: 'text/css', js: 'text/javascript', ttf: 'font/ttf' };
+const NEW = `.yeni{outline:3px dashed #ff5fa8;outline-offset:8px;border-radius:14px;position:relative}.yeni::before{content:'YENİ';position:absolute;right:6px;top:-19px;background:#ff5fa8;color:#2a0014;font:700 13px/22px Outfit;padding:0 10px;border-radius:11px;z-index:9}`;
+const CSS = NEW + `.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:28px;background:var(--sf);margin-top:10px}.seg button{min-height:48px;border-radius:24px;text-align:center;font-weight:600}.seg [aria-checked=true]{background:var(--ink);color:var(--bg)}`;
+const PHONE = 'width:412px;height:860px;position:relative;overflow:hidden;border-radius:44px;box-shadow:0 0 0 8px #050b0d,0 0 0 9px #40565c';
+(async () => {
+  const b = await chromium.launch({ channel: 'msedge' }), ctx = await b.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'tr-TR' }), p = await ctx.newPage();
+  const serve = r => { const f = path.join(UI, new URL(r.request().url()).pathname.slice(1)); return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ body: fs.readFileSync(f), contentType: T[f.split('.').pop()] }) : r.fulfill({ status: 404 }) };
+  await ctx.route('**/*', serve);
+  await p.addInitScript(() => { const D = { thoughts: [], jobs: [], links: [], suggestions: [], signedIn: true, wasSignedIn: true, email: '', waiting: false, busy: false, wait: '', remind: '09:00', backupAt: Date.now(), draft: '', about: 'x' }; window.Native = { call: n => JSON.stringify(n === 'state' ? D : {}) } });
+  await p.goto('https://braindump.invalid/index.html'); await p.addStyleTag({ content: CSS });
+  await p.evaluate(() => { onNative('insets', { top: 36, bottom: 20 }); settings();
+    document.querySelector('[role=radiogroup]').insertAdjacentHTML('afterend', '<div class="yeni" style="margin-top:26px"><h2 style="margin-top:0">Model</h2><button class="lk go2"><span>Sol 6.2<small>Orta düşünme</small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>') });
+  await p.waitForTimeout(500); const bad = [];
+  const fit = async n => bad.push(...(await p.evaluate(() => [...document.querySelectorAll('dialog[open] *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < 0 || (e.tagName === 'BUTTON' && r.height < 44)) }).map(e => e.textContent.slice(0, 20)))).map(x => n + ': ' + x));
+  await fit('ayar'); const s1 = (await p.screenshot()).toString('base64');
+  await p.evaluate(() => {
+    const m = [['Astra 6.3', 'En güçlüsü, kotayı en çok harcayan'], ['Sol 6.2', 'Bu iş için önerim'], ['Terra 6.1', 'Sol’dan daha az harcar'], ['Luna 6', 'En az harcayan, basit işler için']];
+    open('model', `<h1>Model</h1><div role="radiogroup" style="margin-top:12px">${m.map((o, i) => `<button class="op" role="radio" aria-checked="${i === 1}"><i></i><span>${o[0]}<small>${o[1]}</small></span></button>`).join('')}</div><h2>Ne kadar düşünsün?</h2><div class="seg" role="radiogroup">${['Düşük', 'Orta', 'Yüksek'].map((x, i) => `<button role="radio" aria-checked="${i === 1}">${x}</button>`).join('')}</div><p class="hint">Yüksek daha uzun sürer ve kotandan daha çok yer.</p>`, 'Tamam') });
+  await p.waitForTimeout(500); await fit('model'); const s2 = (await p.screenshot()).toString('base64');
+  const q = await ctx.browser().newContext({ viewport: { width: 1000, height: 1060 }, deviceScaleFactor: 1.6 }), w = await q.newPage(); await q.route('**/*', serve);
+  const page = async (body, out, h) => { await w.setViewportSize({ width: 1000, height: h }); await w.goto('https://braindump.invalid/app.css'); await w.setContent(`<style>@font-face{font-family:Outfit;src:url(https://braindump.invalid/outfit.ttf);font-weight:100 900}*{box-sizing:border-box;margin:0}body{background:#0a1417;color:#fff;font-family:Outfit;padding:34px 50px}.two{display:flex;justify-content:space-between}.cap{font-size:25px;font-weight:600;margin-bottom:22px;text-align:center;width:412px}.nt{text-align:center;color:#b9cacd;font-size:21px;margin-top:28px}${NEW}
+.wall{background:radial-gradient(80% 50% at 80% 10%,#5a6b86,#0000),radial-gradient(90% 60% at 10% 90%,#4a3d5e,#0000),#26303f}.clock{text-align:center;font-size:76px;font-weight:300;padding-top:64px;line-height:1}.date{text-align:center;font-size:18px;opacity:.85;margin:6px 0 40px}
+.wd{margin:0 16px;border-radius:30px;padding:12px;background:radial-gradient(70% 90% at 90% 0,#1f7378,#1c6d7200),radial-gradient(80% 90% at 5% 100%,#963f24,#8d3b2200),#0b2229}.wr{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 14px;font-size:24px;font-weight:500}.pen{width:52px;height:52px;border-radius:50%;background:#fff;display:grid;place-items:center}.pen svg{width:24px;fill:none;stroke:#0b2a33;stroke-width:2;stroke-linejoin:round}
+.tl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.tl div{border-radius:20px;padding:12px 11px;font-size:14px;font-weight:500;border:1px solid color-mix(in srgb,var(--c) 45%,#0000);background:linear-gradient(165deg,color-mix(in srgb,var(--c) 40%,#0b222900),color-mix(in srgb,var(--c) 17%,#0b222900))}.tl b{display:block;font-size:36px;line-height:1;font-weight:600;margin-bottom:8px;color:color-mix(in srgb,var(--c) 62%,#fff)}
+.ap{position:absolute;bottom:34px;left:0;right:0;display:flex;justify-content:space-evenly}.ap i{width:58px;height:58px;border-radius:19px;background:#ffffff26}</style>${body}`); await w.evaluate(() => document.fonts.ready); await w.waitForTimeout(300);
+    bad.push(...await w.evaluate(() => [...document.querySelectorAll('.wd *,.cap')].filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => 'widget: ' + e.textContent.slice(0, 20)))); if (await w.evaluate(() => document.documentElement.scrollHeight > innerHeight)) bad.push('sayfa taşıyor ' + out);
+    await w.screenshot({ path: path.join(__dirname, out) }) };
+  const img = (c, s) => `<div><p class="cap">${c}</p><img style="${PHONE};display:block" src="data:image/png;base64,${s}"></div>`;
+  await page(`<div class="two">${img('Ayarlar', s1)}${img('Model’e dokununca (yeni sayfa)', s2)}</div>`, 'model.png', 1000);
+  const top = '<div class="wr">Aklında ne var?<span class="pen"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></span></div>', tiles = `<div class="tl">${[['#f6cb52', 4, 'Yapılacaklar'], ['#ff9a78', 2, 'Öneriler'], ['#a9e0cb', 27, 'Düşünceler']].map(x => `<div style="--c:${x[0]}"><b>${x[1]}</b>${x[2]}</div>`).join('')}</div>`;
+  const home = (c, x) => `<div><p class="cap">${c}</p><div class="wall" style="${PHONE}"><p class="clock">20:15</p><p class="date">23 Aralık Çarşamba</p><div class="yeni" style="border-radius:32px;margin:0 16px"><div class="wd" style="margin:0">${x}</div></div><div class="ap"><i></i><i></i><i></i><i></i></div></div></div>`;
+  await page(`<div class="two">${home('Büyük', top + tiles)}${home('Küçültünce', top)}</div><p class="nt">Ana ekran ve sayılar temsilî.</p>`, 'widget.png', 1050);
+  console.log(bad.length ? bad : 'taşma yok'); await b.close();
+})();

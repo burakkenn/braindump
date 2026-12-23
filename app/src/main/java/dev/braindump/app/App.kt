@@ -14,7 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger
 class App : Application() {
     val db by lazy { Db(this) }
     val auth by lazy { Auth(KeystoreVault(this), RealHttp) }
-    private val ai: Ai by lazy { ChatGpt(auth, RealHttp, { db.meta("model") }, { db.meta("model", it) }) }
+    private val models by lazy { Models(db::meta, db::meta) }
+    private val ai: Ai by lazy { ChatGpt(auth, RealHttp, models) }
     val organizer by lazy { Organizer(db, ai, changed = { tell("changed") }) }
     private val prefs by lazy { getSharedPreferences("ayar", Context.MODE_PRIVATE) }
     private val reader = Executors.newSingleThreadExecutor()
@@ -67,6 +68,10 @@ class App : Application() {
     private fun state(): JSONObject = db.state(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         .put("signedIn", auth.signedIn).put("wasSignedIn", auth.known).put("email", auth.email).put("waiting", auth.waiting).put("busy", busy.get() > 0)
         .put("wait", db.meta("wait") ?: "").put("about", db.about).put("remind", remind).put("backupAt", backupAt).put("draft", prefs.getString("draft", ""))
+        .let(models::state)
+
+    /** Hesapta açık modelleri tazeler; olmazsa eldeki liste kalır. */
+    private fun refreshModels() = Thread { runCatching { models.save(RealHttp.models(auth.access())) }.onSuccess { tell("models") } }.start()
 
     private fun search(q: String) = Thread {
         val o = JSONObject().put("q", q)
@@ -94,6 +99,9 @@ class App : Application() {
                 return JSONObject().put("id", new)
             }
             "retry" -> { db.setState(id, "pending"); readSoon() }
+            "models" -> if (auth.signedIn) refreshModels()
+            "model" -> models.pick(o.getString("id"))
+            "effort" -> models.pickEffort(o.getString("level"))
             "about" -> db.about = o.getString("text")
             "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("BrainDump", o.getString("text")))
             "seen" -> db.seen()

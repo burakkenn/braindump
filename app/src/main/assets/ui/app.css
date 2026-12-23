@@ -93,3 +93,4 @@ dialog .ac .lt{background:var(--sf)!important;color:var(--ink)!important}.hint{c
 #on h1{scroll-snap-align:start;scroll-margin-top:22px}
 .shut.lt{background:none!important;color:var(--ink)!important;margin-top:8px}
 .lk.go2{border:0;align-items:center}#ab{line-height:1.45;margin-top:14px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:28px;background:var(--sf);margin-top:10px}.seg button{min-height:48px;border-radius:24px;text-align:center;font-weight:600}.seg [aria-checked=true]{background:var(--ink);color:var(--bg)}

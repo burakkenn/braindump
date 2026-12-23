@@ -6,7 +6,7 @@ const UI = path.join(__dirname, '../app/src/main/assets/ui'), OUT = path.join(__
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', ttf: 'font/ttf' };
 
 function fake() {
-  const D = window.D = { thoughts: [], jobs: [], links: [], suggestions: [], signedIn: true, wasSignedIn: true, email: 'ornek@example.com', waiting: false, busy: false, wait: '', remind: '09:00', backupAt: 0, draft: '', calls: [], n: 100 };
+  const D = window.D = { thoughts: [], jobs: [], links: [], suggestions: [], signedIn: true, wasSignedIn: true, email: 'ornek@example.com', waiting: false, busy: false, wait: '', remind: '09:00', backupAt: 0, draft: '', models: [], model: '', effort: '', effortOff: false, calls: [], n: 100 };
   const by = (l, id) => D[l].find(x => x.id === id), gone = {};
   const del = (l, o) => { if (o.deleted) { gone[o.id] = by(l, o.id); D[l] = D[l].filter(x => x.id !== o.id) } else D[l].unshift(gone[o.id]) };
   const F = {
@@ -15,7 +15,7 @@ function fake() {
     retry: o => { by('thoughts', o.id).state = 'pending'; D.busy = true }, jobDone: o => { by('jobs', o.id).done = o.done }, jobSet: o => Object.assign(by('jobs', o.id), { text: o.text, due: o.due }),
     jobDelete: o => del('jobs', o), thoughtDelete: o => del('thoughts', o), remind: o => { D.remind = o.time },
     suggestion: o => { if (o.state === 'open') { D.suggestions.unshift(gone['s' + o.id]); D.jobs = D.jobs.filter(j => j.from !== o.id) } else { const s = gone['s' + o.id] = by('suggestions', o.id); D.suggestions = D.suggestions.filter(x => x !== s); if (o.state === 'accepted') D.jobs.push({ id: ++D.n, from: o.id, text: 'Öneriden iş', due: null, done: false, thought: null }) } },
-    about: o => { D.about = o.text }, login: () => { D.waiting = true }, loginCancel: () => { D.waiting = false }, loginPaste: o => ({ ok: o.url.includes('127.0.0.1') }), logout: () => { D.signedIn = false },
+    model: o => { D.model = o.id; D.effort = D.models.find(m => m.id === o.id).levels.includes(D.effort) ? D.effort : 'medium' }, effort: o => { D.effort = o.level }, about: o => { D.about = o.text }, login: () => { D.waiting = true }, loginCancel: () => { D.waiting = false }, loginPaste: o => ({ ok: o.url.includes('127.0.0.1') }), logout: () => { D.signedIn = false },
   };
   window.Native = { call: (n, j) => { const o = JSON.parse(j); D.calls.push([n, o]); return JSON.stringify((F[n] && F[n](o)) || {}) } };
 }
@@ -96,6 +96,12 @@ async function run(b, w, h) {
 
   // Ayarlar
   await go('yaz'); await p.locator('#gear').tap(); await p.waitForTimeout(350); await see('dialog', 'ornek@example.com', 'hesap'); ok(await p.evaluate(() => $('dg').scrollTop) === 0, 'ayarlar kaymış açılıyor'); await fits('ayarlar'); await shot('i-ayarlar');
+  await p.locator('[data-models]').tap(); await see('dialog', 'Modelleri ChatGPT’den alıyorum', 'liste yokken'); ok(!!(await last('models')), 'model listesi istenmedi');
+  await p.evaluate(() => { D.models = [['gpt-6.3-astra', 'Astra 6.3', 'astra', ['low', 'medium']], ['gpt-6.2-sol', 'Sol 6.2', 'sol'], ['gpt-6.1-terra', 'Terra 6.1', 'terra'], ['gpt-6-luna', 'Luna 6', 'luna']].map(([id, name, family, levels = ['low', 'medium', 'high']]) => ({ id, name, family, levels })); D.model = 'gpt-6.2-sol'; D.effort = 'medium' }); await tell('models');
+  await p.waitForTimeout(100); await fits('model'); await shot('l-model'); ok(await p.locator('[data-model][aria-checked=true]').innerText().then(t => t.startsWith('Sol 6.2')), 'seçili model');
+  await p.locator('[data-level=high]').tap(); ok((await last('effort')).level === 'high' && await p.locator('[data-level=high]').getAttribute('aria-checked') === 'true', 'seviye seçilmedi');
+  await p.locator('[data-model="gpt-6.3-astra"]').tap(); ok((await last('model')).id === 'gpt-6.3-astra' && await p.locator('[data-level]').count() === 2, 'model seçilmedi'); await p.evaluate(() => { D.effortOff = true }); await tell('models'); await see('dialog', 'kabul etmedi', 'reddedilen seviye'); await fits('model uyarı');
+  await p.evaluate(() => { D.effortOff = false }); await tell('models'); await p.locator('.shut').tap(); await see('dialog', 'Astra 6.3', 'ayarlarda model'); await see('dialog', 'Orta düşünme', 'ayarlarda seviye'); await fits('ayarlar model');
   await see('dialog', 'Henüz boş', 'hakkımda'); await p.locator('[data-about]').tap(); await p.waitForTimeout(100); await fits('hakkımda'); await shot('k-hakkimda'); ok(await p.evaluate(() => document.activeElement.id) !== 'ab', 'hakkımda klavyeyi açıyor');
   await p.locator('[data-ask]').tap(); ok((await last('copy')).text.startsWith('Hafızandaki'), 'soru kopyalanmadı'); await p.locator('#ab').fill('Ben <i>öğrenciyim</i>');
   await p.evaluate(() => $('dg').dispatchEvent(new MouseEvent('click', { bubbles: true }))); ok(await p.locator('#ab').isVisible(), 'dışarı dokununca yazı gitti'); await tell('fresh'); ok(await p.locator('#ab').inputValue() === 'Ben <i>öğrenciyim</i>', '5 dakika sonra yazı gitti');
