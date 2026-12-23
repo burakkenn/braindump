@@ -1,6 +1,8 @@
 package dev.braindump.app
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import org.json.JSONObject
 import java.time.LocalDate
@@ -64,7 +66,7 @@ class App : Application() {
 
     private fun state(): JSONObject = db.state(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         .put("signedIn", auth.signedIn).put("wasSignedIn", auth.known).put("email", auth.email).put("waiting", auth.waiting).put("busy", busy.get() > 0)
-        .put("wait", db.meta("wait") ?: "").put("remind", remind).put("backupAt", backupAt).put("draft", prefs.getString("draft", ""))
+        .put("wait", db.meta("wait") ?: "").put("about", db.about).put("remind", remind).put("backupAt", backupAt).put("draft", prefs.getString("draft", ""))
 
     private fun search(q: String) = Thread {
         val o = JSONObject().put("q", q)
@@ -92,6 +94,8 @@ class App : Application() {
                 return JSONObject().put("id", new)
             }
             "retry" -> { db.setState(id, "pending"); readSoon() }
+            "about" -> db.about = o.getString("text")
+            "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("BrainDump", o.getString("text")))
             "seen" -> db.seen()
             "suggestion" -> db.suggestion(id, o.getString("state").also { require(it in setOf("open", "accepted", "rejected")) })
             "jobDone" -> db.jobDone(id, o.getBoolean("done"))

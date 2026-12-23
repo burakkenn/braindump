@@ -15,7 +15,7 @@ function fake() {
     retry: o => { by('thoughts', o.id).state = 'pending'; D.busy = true }, jobDone: o => { by('jobs', o.id).done = o.done }, jobSet: o => Object.assign(by('jobs', o.id), { text: o.text, due: o.due }),
     jobDelete: o => del('jobs', o), thoughtDelete: o => del('thoughts', o), remind: o => { D.remind = o.time },
     suggestion: o => { if (o.state === 'open') { D.suggestions.unshift(gone['s' + o.id]); D.jobs = D.jobs.filter(j => j.from !== o.id) } else { const s = gone['s' + o.id] = by('suggestions', o.id); D.suggestions = D.suggestions.filter(x => x !== s); if (o.state === 'accepted') D.jobs.push({ id: ++D.n, from: o.id, text: 'Öneriden iş', due: null, done: false, thought: null }) } },
-    login: () => { D.waiting = true }, loginCancel: () => { D.waiting = false }, loginPaste: o => ({ ok: o.url.includes('127.0.0.1') }), logout: () => { D.signedIn = false },
+    about: o => { D.about = o.text }, login: () => { D.waiting = true }, loginCancel: () => { D.waiting = false }, loginPaste: o => ({ ok: o.url.includes('127.0.0.1') }), logout: () => { D.signedIn = false },
   };
   window.Native = { call: (n, j) => { const o = JSON.parse(j); D.calls.push([n, o]); return JSON.stringify((F[n] && F[n](o)) || {}) } };
 }
@@ -96,6 +96,11 @@ async function run(b, w, h) {
 
   // Ayarlar
   await go('yaz'); await p.locator('#gear').tap(); await p.waitForTimeout(350); await see('dialog', 'ornek@example.com', 'hesap'); ok(await p.evaluate(() => $('dg').scrollTop) === 0, 'ayarlar kaymış açılıyor'); await fits('ayarlar'); await shot('i-ayarlar');
+  await see('dialog', 'Henüz boş', 'hakkımda'); await p.locator('[data-about]').tap(); await p.waitForTimeout(100); await fits('hakkımda'); await shot('k-hakkimda'); ok(await p.evaluate(() => document.activeElement.id) !== 'ab', 'hakkımda klavyeyi açıyor');
+  await p.locator('[data-ask]').tap(); ok((await last('copy')).text.startsWith('Hafızandaki'), 'soru kopyalanmadı'); await p.locator('#ab').fill('Ben <i>öğrenciyim</i>');
+  await p.evaluate(() => $('dg').dispatchEvent(new MouseEvent('click', { bubbles: true }))); ok(await p.locator('#ab').isVisible(), 'dışarı dokununca yazı gitti'); await tell('fresh'); ok(await p.locator('#ab').inputValue() === 'Ben <i>öğrenciyim</i>', '5 dakika sonra yazı gitti');
+  await p.locator('[data-asave]').tap(); ok((await last('about')).text === 'Ben <i>öğrenciyim</i>', 'hakkımda kaydedilmedi'); await see('dialog', 'Yazılı', 'hakkımda durumu'); await p.locator('[data-about]').tap(); ok(await p.locator('#ab').inputValue() === 'Ben <i>öğrenciyim</i>', 'hakkımda geri gelmedi');
+  await p.locator('#ab').fill('x'.repeat(10001)); await p.locator('[data-asave]').tap(); await see('dialog', 'çok uzun', 'uzun yazı'); await p.locator('.shut').tap(); await p.locator('#gear').tap();
   await p.locator('#rt').fill('08:30'); await p.locator('#rt').dispatchEvent('change'); ok((await last('remind')).time === '08:30', 'saat'); await p.locator('[data-remind]').tap(); ok((await last('remind')).time === '', 'hatırlatma kapanmadı'); await p.locator('[data-backup]').tap(); ok(!!(await last('backup')), 'yedek');
   ok(await p.evaluate(() => onBack()) === true && !(await p.locator('dialog').isVisible()), 'geri tuşu pencereyi kapatmadı');
 

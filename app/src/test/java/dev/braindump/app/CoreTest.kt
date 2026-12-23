@@ -95,6 +95,13 @@ class DbTest {
         assertFalse(listOf("access", "refresh", "token").any { it in o.toString() })
     }
 
+    @Test fun aboutIsBackedUpButNeverOverwritten() {
+        db.about = "  Öğrenciyim. "; assertEquals("Öğrenciyim.", db.about); val o = JSONObject(db.export().toString())
+        val a = newDb(); assertEquals(1, a.import(o)); assertEquals("Öğrenciyim.", a.about)
+        val b = newDb(); b.about = "Buradaki"; assertEquals(0, b.import(o)); assertEquals("Buradaki", b.about); b.about = " "; assertEquals("", b.about)
+        assertTrue(runCatching { b.about = "x".repeat(MAX_ABOUT + 1) }.isFailure); o.remove("about"); assertEquals(0, newDb().import(o))
+    }
+
     @Test fun badBackupChangesNothing() {
         db.addThought("a"); val o = db.export(); o.getJSONArray("thoughts").put(JSONObject().put("uid", "yeni"))
         val other = newDb(); assertTrue(runCatching { other.import(o) }.isFailure); assertEquals(0, other.thoughts().size)
@@ -141,9 +148,17 @@ class OrganizerTest {
     private val db = newDb()
     private val answers = ArrayDeque<Any>()
     private var asked = 0
+    private var last: Question? = null
     private var day = DAY
-    private val ai = object : Ai { override fun ask(q: Question): String { asked++; val a = answers.removeFirst(); if (a is Exception) throw a; return a as String } }
+    private val ai = object : Ai { override fun ask(q: Question): String { asked++; last = q; val a = answers.removeFirst(); if (a is Exception) throw a; return a as String } }
     private val org = Organizer(db, ai, { day })
+
+    @Test fun aboutGoesWithEveryQuestion() {
+        db.addThought("1"); answers += raw(); org.run(); assertFalse(last!!.input.has("hakkinda"))
+        db.about = "Öğrenciyim."; db.addThought("2"); db.addThought("3"); repeat(2) { answers += raw() }; org.run(); assertEquals("Öğrenciyim.", last!!.input.getString("hakkinda"))
+        answers += """{"oneriler":[]}"""; org.review(); assertEquals("bakis", last!!.name); assertEquals("Öğrenciyim.", last!!.input.getString("hakkinda"))
+        answers += """{"idler":[]}"""; org.search("x"); assertEquals("Öğrenciyim.", last!!.input.getString("hakkinda"))
+    }
 
     @Test fun readsInOrder() { db.addThought("1"); db.addThought("2"); answers.addAll(listOf(raw("a"), raw("b"))); assertEquals(Outcome.DONE, org.run()); assertEquals(listOf("a", "b"), db.openJobs()) }
 

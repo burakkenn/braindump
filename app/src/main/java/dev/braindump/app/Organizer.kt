@@ -20,7 +20,7 @@ class Organizer(private val db: Db, private val ai: Ai, private val today: () ->
                 val old = Prompt.context(db.thoughts().filter { it.id != t.id }, t.text)
                 val day = Prompt.dayOf(t.at)
                 try {
-                    val a = ask(Prompt.organize(t, old, db.openJobs(), db.suggestions("open"), db.suggestions("rejected"), day)) { Prompt.parse(it, old.map(Thought::id).toSet(), day, t.id) }
+                    val a = ask(Prompt.organize(t, old, db.openJobs(), db.suggestions("open"), db.suggestions("rejected"), day, db.about)) { Prompt.parse(it, old.map(Thought::id).toSet(), day, t.id) }
                     db.apply(t.id, a)
                 } catch (e: JSONException) { db.setState(t.id, "failed") } catch (e: AiProblem.Broken) { db.setState(t.id, "failed") }
                 changed()
@@ -41,7 +41,7 @@ class Organizer(private val db: Db, private val ai: Ai, private val today: () ->
         val all = Prompt.context(done, "")
         guard {
             try {
-                val s = ask(Prompt.review(all, db.openJobs(), db.suggestions("open"), db.suggestions("rejected"), day)) { Prompt.parseReview(it, all.map(Thought::id).toSet()) }
+                val s = ask(Prompt.review(all, db.openJobs(), db.suggestions("open"), db.suggestions("rejected"), day, db.about)) { Prompt.parseReview(it, all.map(Thought::id).toSet()) }
                 db.addSuggestions(s)
                 db.meta("reviewId", done.maxOf { it.id }.toString())
             } catch (e: JSONException) { } catch (e: AiProblem.Broken) { }
@@ -54,6 +54,6 @@ class Organizer(private val db: Db, private val ai: Ai, private val today: () ->
     fun search(q: String): List<Long> {
         val all = Prompt.context(db.thoughts(), q)
         if (all.isEmpty()) return emptyList()
-        return try { ask(Prompt.search(q, all)) { Prompt.parseSearch(it, all.map(Thought::id).toSet()) } } catch (e: JSONException) { throw AiProblem.Broken("biçim") }
+        return try { ask(Prompt.search(q, all, db.about)) { Prompt.parseSearch(it, all.map(Thought::id).toSet()) } } catch (e: JSONException) { throw AiProblem.Broken("biçim") }
     }
 }

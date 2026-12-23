@@ -127,7 +127,7 @@ function toast(s, undo) {
   tt = setTimeout(() => b.classList.remove('on'), undo ? 5000 : 3200);
 }
 function open(kind, html, shut = 'Kapat') {
-  const was0 = dlg; dlg = kind; $('dg').innerHTML = `<div tabindex="-1" autofocus>${html}</div><button class="shut${kind === 'job' ? ' lt' : ''}" data-shut>${shut}</button>`;
+  const was0 = dlg; dlg = kind; $('dg').innerHTML = `<div tabindex="-1" autofocus>${html}</div><button class="shut${kind === 'job' || kind === 'hak' ? ' lt' : ''}" data-shut>${shut}</button>`;
   if (!$('dg').open) $('dg').showModal();
   if (kind !== was0) $('dg').scrollTop = 0;
 }
@@ -154,9 +154,18 @@ function settings() {
     : S.waiting ? `<p>Tarayıcıda girişi tamamla, sonra buraya dön.</p><label for="pa">Tarayıcı “siteye ulaşılamıyor” derse üstteki adresi buraya yapıştır. Bu adresi kimseyle paylaşma.</label><input class="fld" id="pa" type="text" autocomplete="off" autocapitalize="none" placeholder="http://127.0.0.1…"><div class="ac"><button data-paste>Adresi kullan</button><button class="lt" data-cancel>Vazgeç</button></div>`
     : `<p>Bağlı değilsin. Yazdıkların kaydedilir ama okunmaz.</p><div class="ac"><button data-login>ChatGPT’ye bağlan</button></div>`;
   open('set', `<h1>Ayarlar</h1><h2>Yapay zekâ</h2><div role="radiogroup" aria-label="Yapay zekâ">${ai.map((o, i) => `<button class="op" role="radio" aria-checked="${!i}" ${o[2] ? 'disabled' : ''}><i></i><span>${o[0]}<small>${o[1]}</small></span></button>`).join('')}</div>` +
+    `<h2>Hakkımda</h2><button class="lk go2" data-about><span>ChatGPT seni buradan tanır<small>${S.about ? 'Yazılı, dokunup düzenleyebilirsin' : 'Henüz boş'}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` +
     `<h2>ChatGPT hesabı</h2>${acc}${loginError ? `<p class="err" role="alert">${esc(loginError)}</p>` : ''}` +
     `<h2>Sabah hatırlatması</h2><p class="hint">Tarihi gelen işleri o sabah bildirir.</p><div class="row"><input class="fld" id="rt" type="time" aria-label="Hatırlatma saati" value="${S.remind || '09:00'}" ${S.remind ? '' : 'disabled'}><button class="pl" data-remind>${S.remind ? 'Kapat' : 'Aç'}</button></div>` +
     `<h2>Yedek</h2><p>${S.backupAt ? 'Son yedek: ' + esc(when(S.backupAt)) : 'Henüz yedek almadın.'}</p><p class="hint">Dosya şifresizdir, güvendiğin bir yere kaydet.</p><div class="ac"><button class="lt" data-backup>Yedek al</button><button class="lt" data-restore>Yedeği yükle</button></div>`);
+}
+
+const ASK = `Hafızandaki bilgilere ve ulaşabildiğin eski sohbetlerimize bakarak beni anlatan bir özet yaz. Bunu, beni hiç tanımayan başka bir yapay zekâya vereceğim.
+Şu başlıkları kullan: kim olduğum, okul ve iş, hedeflerim, projelerim, ilgi alanlarım, alışkanlıklarım, zorlandığım konular, hayatımdaki önemli kişiler, nasıl konuşulmasını sevdiğim.
+Kısa maddeler yaz. Emin olmadıklarının yanına "emin değilim" ekle, bilmediğini uydurma. Eskimiş olabilecek bilgileri belirt. En fazla 1 sayfa olsun.`;
+function about() {
+  open('hak', `<h1>Hakkımda</h1><p class="hint">ChatGPT her düşünceni bunu bilerek okur. İstediğin zaman değiştirebilir ya da silebilirsin.</p><textarea class="fld" id="ab" rows="9" aria-label="Hakkımda" placeholder="Kendini anlat ya da hazır yazıyı yapıştır.">${esc(S.about || '')}</textarea><p class="err" id="ae" role="alert" hidden></p>` +
+    `<button class="lk go2" data-ask><span>Hazır soruyu kopyala<small>ChatGPT’ye yapıştır, seni anlatan yazıyı o hazırlasın.</small></span></button><div class="ac" style="margin-top:6px"><button data-asave>Kaydet</button></div>`, 'Vazgeç');
 }
 
 // Dokunmalar
@@ -165,7 +174,7 @@ $('tx').oninput = () => { S.draft = $('tx').value; call('draft', { text: S.draft
 $('q').oninput = () => { limit = 200; find() };
 $('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur() };
 $('gear').onclick = () => { loginError = ''; settings() };
-$('dg').onclick = e => { if (e.target === $('dg')) $('dg').close() };
+$('dg').onclick = e => { if (e.target === $('dg') && !(dlg === 'hak' && $('ab').value !== (S.about || ''))) $('dg').close() };
 $('dg').addEventListener('change', e => { if (e.target.id === 'rt' && e.target.value) { call('remind', { time: e.target.value }); load(); settings() } });
 function login() { loginError = ''; try { call('login') } catch (e) { loginError = 'Giriş başlatılamadı, yeniden dene.' } load(); settings() }
 document.addEventListener('click', e => {
@@ -183,6 +192,14 @@ document.addEventListener('click', e => {
   else if (d.retry) { call('retry', { id: id('retry') }); if ($('dg').open) { $('dg').close(); toast('ChatGPT yeniden okuyor') } load() }
   else if ('older' in d) { limit += 200; find() }
   else if ('mean' in d) { found = { q: $('q').value.trim(), busy: true }; $('q').blur(); call('search', { q: found.q }); find() }
+  else if ('about' in d) about();
+  else if ('ask' in d) { call('copy', { text: ASK }); b.querySelector('small').textContent = 'Kopyalandı. ChatGPT’de yeni sohbete yapıştır.' }
+  else if ('asave' in d) {
+    const t = $('ab').value.trim(), err = m => { $('ae').textContent = m; $('ae').hidden = false };
+    if (t.length > 10000) { err('Bu çok uzun, bir iki sayfaya kısalt.'); return }
+    try { call('about', { text: t }) } catch (e) { err('Kaydedemedim, yeniden dene.'); return }
+    load(); settings();
+  }
   else if ('login' in d) login();
   else if ('paste' in d) { loginError = call('loginPaste', { url: $('pa').value }).ok ? '' : 'Bu adres bu girişe ait değil. Adresin tamamını kopyala.'; if (loginError) settings(); else b.disabled = true }
   else if ('cancel' in d) { call('loginCancel'); load(); settings() }
@@ -203,7 +220,7 @@ window.onNative = (n, o) => {
   else if (n === 'login') { load(); loginError = o.error || ''; if (loginError) settings(); else { if (dlg === 'set') $('dg').close(); toast('ChatGPT’ye bağlandın') } }
   else if (n === 'search') { if (found && found.q === o.q) { found = o; find() } }
   else if (n === 'toast') { load(); if (dlg === 'set') settings(); $('dg').open && $('dg').close(); toast(o.text) }
-  else if (n === 'fresh') { if ($('dg').open && dlg !== 'set') $('dg').close(); load(); blank(); show('yaz', 1) }
+  else if (n === 'fresh') { if ($('dg').open && dlg !== 'set' && dlg !== 'hak') $('dg').close(); load(); blank(); show('yaz', 1) }
   else if (n === 'tab') { if ($('dg').open) $('dg').close(); show(o.tab, 1) }
   else if (n === 'insets') { st.style.setProperty('--st', o.top + 'px'); st.style.setProperty('--sb', o.bottom + 'px') }
 };

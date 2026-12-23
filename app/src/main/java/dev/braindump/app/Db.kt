@@ -28,6 +28,9 @@ fun JSONArray.longs(): List<Long> = (0 until length()).map { getLong(it) }
 /** Tek düşüncenin üst sınırı. Android çok büyük tek bir kaydı geri okuyamıyor. */
 const val MAX_TEXT = 20_000
 
+/** "Hakkımda" yazısının üst sınırı; her istekle gittiği için kısa tutulur. */
+const val MAX_ABOUT = 10_000
+
 /** Silinen kayıtlar "Geri al" için kısa süre saklanır, sonra tamamen kaldırılır. */
 class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, name, null, 1) {
 
@@ -59,6 +62,11 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
 
     fun meta(k: String): String? = rows("SELECT v FROM meta WHERE k=?", k) { it.str(0) }.firstOrNull()
     fun meta(k: String, v: String?) { writableDatabase.insertWithOnConflict("meta", null, values("k" to k, "v" to v), SQLiteDatabase.CONFLICT_REPLACE) }
+
+    /** Kişinin kendini anlattığı yazı. Her düşünce bunu bilerek okunur. */
+    var about: String
+        get() = meta("about") ?: ""
+        set(v) { require(v.length <= MAX_ABOUT); meta("about", v.trim().ifEmpty { null }) }
 
     // Düşünceler
     fun addThought(text: String, now: Long = System.currentTimeMillis()): Long {
@@ -152,7 +160,7 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
     fun export(): JSONObject = tx {
         val uids = rows("SELECT id,uid FROM thoughts WHERE deleted IS NULL") { it.getLong(0) to it.getString(1) }.toMap()
         fun list(l: List<JSONObject?>) = JSONArray(l.filterNotNull())
-        JSONObject().put("app", "braindump").put("version", 1)
+        JSONObject().put("app", "braindump").put("version", 1).put("about", about)
             .put("thoughts", list(rows("SELECT uid,text,at,state,reply,topics FROM thoughts WHERE deleted IS NULL ORDER BY id") {
                 JSONObject().put("uid", it.getString(0)).put("text", it.getString(1)).put("at", it.getLong(2)).put("state", it.getString(3)).put("reply", it.str(4)).put("topics", JSONArray(it.getString(5)))
             }))
@@ -177,6 +185,8 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
         fun ids(table: String) = rows("SELECT uid,id FROM $table") { it.getString(0) to it.getLong(1) }.toMap().toMutableMap()
         val t = ids("thoughts"); val j = ids("jobs"); val s = ids("suggestions")
         var added = 0
+        val old = o.optString("about")
+        if (old.isNotBlank() && about.isEmpty()) { about = old; added++ } // telefondaki yazı varsa ona dokunulmaz
         for (x in o.getJSONArray("thoughts").objects()) {
             val u = x.getString("uid"); val st = x.getString("state")
             require(st in setOf("pending", "done", "failed")) { "Yedek dosyası bozuk." }

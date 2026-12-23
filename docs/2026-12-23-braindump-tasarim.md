@@ -48,6 +48,8 @@ Uygulama kapanıp açıldığında ya da 5 dakika arka planda kaldığında ekra
 
 **Düşünceler.** Yeniden eskiye liste ve arama. Dokununca düşünce, bağlı olduğu eski düşünceler ve bağın nedeni görünür. Düşünce silinebilir; ondan çıkan işler kalır.
 
+**Hakkımda.** Ayarlardan açılır. Kullanıcının kendini anlattığı yazıdır (en çok 10.000 karakter), her istekle ChatGPT'ye arka plan bilgisi olarak gider ve yedeğe girer. İçinden iş ya da bağ çıkarılmaz. Önizleme: `docs/hakkimda/onizleme.png`.
+
 **Ayarlar.** Yapay zekâ seçimi, ChatGPT girişi ve çıkışı, yedek al, yedeği geri yükle, hatırlatma saati.
 
 ## Nasıl çalışır
