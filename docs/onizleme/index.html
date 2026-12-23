@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>BrainDump önizleme</title>
+<meta name="claude:search" content="BrainDump adlı düşünce kaydetme uygulamasının telefonda dokunularak denenen önizlemesi. Boş bir yazma sayfasıyla açılır; düşünce ağı, görevler, anlamla arama ve ayarlar ekranları vardır. Yapışkan not sarısı ve kobalt mavisi renkler kullanır. Not defteri, ikinci beyin, zihin haritası prototipi.">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--note:light-dark(#ffd94f,#2b2610);--bg:light-dark(#ffffff,#15140e);--ink:light-dark(#1c1a12,#f6efd6);--soft:light-dark(#655f4c,#b5ad92);
+--line:light-dark(#e6e1d1,#37331f);--fill:light-dark(#fff3c0,#2b2610);--blue:light-dark(#2438d6,#9dacff);--onblue:light-dark(#ffffff,#11152e);--out:light-dark(#e9e4d2,#0b0a06)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{height:100%;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+body{height:100%;margin:0;background:var(--out);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow:hidden;display:grid;place-items:center}
+.app{position:relative;width:100%;height:100%;background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:560px){.app{width:412px;height:min(880px,96%);border-radius:36px;border:8px solid #1c1a12}}
+h1,h2,h3,.big{font-family:"Familjen Grotesk",Figtree,sans-serif;font-weight:700;line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:32px}h2{font-size:21px;margin:30px 0 10px}p{margin:0}small{font-size:14px;color:var(--soft)}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform .12s ease-out;text-align:start}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pages{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain}
+.pages::-webkit-scrollbar{display:none}
+.pages>section{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;overscroll-behavior-y:contain;padding:22px 20px 28px;scrollbar-width:none}
+#yaz{background:var(--note);display:flex;flex-direction:column;padding-bottom:16px}
+#yaz small{color:var(--ink)}
+#text{flex:1;min-height:90px;border:0;outline:0;background:none;resize:none;padding:14px 0;font:500 27px/1.3 "Familjen Grotesk",Figtree,sans-serif}
+#text::placeholder{color:var(--ink);opacity:.62}
+.row{display:flex;align-items:center;gap:12px}.sp{justify-content:space-between}
+.main{min-height:52px;padding:0 26px;border-radius:26px;background:var(--ink);color:var(--note);font-weight:600;font-size:17px}
+.main:disabled{background:color-mix(in srgb,var(--ink) 13%,transparent);color:color-mix(in srgb,var(--ink) 78%,transparent)}
+.lnk{min-height:44px;color:var(--blue);font-weight:600}
+#yaz .lnk{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+#done{border-radius:20px;background:var(--bg);padding:16px 18px;margin-bottom:14px}
+#done:empty{display:none}#done p+p{margin-top:6px}
+.pop{animation:pop .28s ease-out}@keyframes pop{from{opacity:0;transform:translateY(14px)}}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);background:var(--bg);padding:6px 8px 8px}
+nav button{display:grid;justify-items:center;gap:2px;min-height:54px;align-content:center;font-size:13px;font-weight:500;color:var(--soft);border-radius:16px}
+nav button[aria-current=page]{color:var(--ink);background:var(--fill);font-weight:600}
+svg.i{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.map{margin:16px -20px 0;background:var(--fill)}
+.map svg{display:block;width:100%;height:auto}
+.map g{cursor:pointer}
+.pick{padding:14px 20px 18px}.pick button{width:100%;font-size:17px;min-height:78px}
+.card{background:var(--fill);border-radius:20px;padding:18px}
+.card .big{font-size:23px;margin-bottom:8px}
+.quote{display:block;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}
+.quote:last-child{border:0}.quote small{display:block}
+.ans{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.pill{min-height:44px;padding:0 18px;border-radius:22px;border:1.5px solid var(--ink);font-weight:600}
+.pill[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bar{display:grid;grid-template-columns:118px 1fr 20px;gap:10px;align-items:center;min-height:34px;font-size:15px}
+.bar i{height:14px;border-radius:7px;background:var(--blue)}
+.task{display:grid;grid-template-columns:44px 1fr;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.box{width:44px;height:44px;display:grid;place-items:center start}
+.box i{width:26px;height:26px;border-radius:9px;border:2px solid var(--ink);display:grid;place-items:center}
+.box svg{width:17px;height:17px;stroke-width:3;opacity:0}
+.off .box i{background:var(--blue);border-color:var(--blue);color:var(--onblue)}.off .box svg{opacity:1}.off b{text-decoration:line-through;opacity:.6}
+.task b{font-weight:600;display:block}
+#q{width:100%;min-height:54px;border-radius:27px;border:1.5px solid var(--ink);background:var(--bg);padding:0 20px;margin-top:16px;font-size:17px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px}
+.chips button{min-height:44px;padding:0 15px;border-radius:22px;background:var(--fill);font-size:15px;font-weight:500}
+.tries{display:flex;gap:18px;margin:8px -20px 0;padding:0 20px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}.tries button{flex:none;white-space:nowrap;min-height:44px;color:var(--blue);font-weight:500}.find{position:relative}#clr{position:absolute;right:6px;top:21px;width:44px;height:44px;display:grid;place-items:center}#q::-webkit-search-cancel-button{display:none}#q:placeholder-shown+#clr{display:none}.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.veil{position:absolute;inset:0;background:#0008;opacity:0;pointer-events:none;transition:opacity .2s}
+.sheet{position:absolute;inset:auto 0 0;max-height:88%;overflow-y:auto;overscroll-behavior:contain;background:light-dark(#ffffff,#232116);border-radius:28px 28px 0 0;padding:22px 20px 26px;transform:translateY(102%);visibility:hidden;transition:transform .3s cubic-bezier(.32,.72,0,1),visibility 0s .3s}
+.open .veil{opacity:1;pointer-events:auto}.open .sheet{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.32,.72,0,1)}
+.sheet .chips button:not([aria-pressed=true]){box-shadow:inset 0 0 0 1.5px var(--line);background:light-dark(#fff3c0,#3a351c)}.sheet h2{font-size:17px;margin:24px 0 6px}.sheet .big{font-size:23px;margin:4px 0 14px}
+.opt{display:grid;grid-template-columns:28px 1fr;gap:10px;width:100%;padding:14px 0;border-bottom:1px solid var(--line)}
+.opt i{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink);margin-top:2px}
+.opt[aria-checked=true] i{border:7px solid var(--blue)}.opt small{display:block}.opt[disabled]{color:var(--soft)}.opt[disabled] i{border-color:var(--soft)}
+#toast{position:absolute;left:16px;right:16px;bottom:86px;background:var(--ink);color:var(--bg);border-radius:18px;padding:4px 18px;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#toast:empty{display:none}#toast button{min-height:44px;font-weight:600;text-decoration:underline}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<main class="pages" id="pages">
+<section id="yaz" aria-label="Yaz">
+  <div class="row sp"><small>Önizleme, örnekler uydurma</small>
+  <button id="gear" aria-label="Ayarlar" style="width:44px;height:44px;display:grid;place-items:center end"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div>
+  <textarea id="text" aria-label="Düşünceni yaz" placeholder="Aklında ne var?"></textarea>
+  <div id="done" aria-live="polite"></div>
+  <div class="row sp"><button class="lnk" id="sample">Örnek yaz</button><button class="main" id="save" disabled>Kaydet</button></div>
+</section>
+<section id="kesfet" aria-label="Keşfet">
+  <h1>Düşüncelerinin ağı</h1>
+  <div class="map"><svg id="map" viewBox="0 0 390 334" role="group" aria-label="Düşünce ağı"></svg><div class="pick" id="pick"></div></div>
+  <h2>Fark etmemiş olabilirsin</h2>
+  <div class="card"><p class="big">Yarım kalan işlerin akşama denk geliyor olabilir.</p><p>Gitar ve ders için hep akşamdan söz etmişsin, kafanın sabah açık olduğunu da yazmışsın.</p>
+  <div id="why"></div><div class="ans" id="ans"><button class="pill" aria-pressed="false">Mantıklı</button><button class="pill" aria-pressed="false">Alakasız</button></div></div>
+  <h2>Eski bir fikrin geri geldi</h2><div id="old"></div>
+  <h2>En çok ne düşünüyorsun</h2><div id="bars"></div>
+  <p style="margin-top:8px"><small>Uyku ve enerji eylül, kasım ve aralıkta tekrar etti.</small></p>
+</section>
+<section id="gorev" aria-label="Görevler"><h1>Görevler</h1><p><small>Düşüncelerinin içinden çıkarıldı</small></p><div id="tasks" style="margin-top:12px"></div></section>
+<section id="ara" aria-label="Düşünceler"><h1>Düşünceler</h1><div class="find"><input id="q" type="search" enterkeyhint="search" placeholder="Hatırladığın gibi sor" aria-label="Anlamla ara"><button id="clr" aria-label="Aramayı temizle"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="tries" id="tries"></div><div class="chips" id="themes"></div><div id="list"></div></section>
+</main>
+<nav id="nav" aria-label="Ekranlar"></nav>
+<div id="toast" role="status"></div>
+<div class="veil" id="veil"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Ayrıntı" tabindex="-1"></div>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),low=s=>s.toLocaleLowerCase('tr');
+const TH={enerji:['Uyku ve enerji',95,38,/uyku|uyu|yorgun|enerji|sabah|akşam|spor|kahve/,95,84,86,70],uret:['Üretmek',297,36,/gitar|video|fikir|yaz|çiz|müzik|podcast|proje/,297,80,86,66],ogren:['Öğrenmek',312,244,/öğren|ders|sınav|kitap|dil|kurs|okul/,312,208,72,54],ev:['Ev ve aile',188,316,/ev|oda|anne|baba|balkon|hediye|temizl/,188,268,66,62],para:['Para',63,274,/para|fiyat|abonelik|satın|al[ıs]|borç|ücret/,63,236,56,56]};
+let T=[
+{id:1,h:'enerji',d:'14 Eylül',t:'Sabahları kafam daha açık. Akşam ders çalışınca hiçbir şey aklımda kalmıyor.',x:136,y:100},
+{id:2,h:'uret',d:'2 Ekim',t:'Gitarı yine bıraktım, akşamları elim gitmiyor.',x:240,y:94},
+{id:3,h:'ev',d:'8 Ekim',t:'Balkona domates eksem mi acaba?',x:156,y:272},
+{id:4,h:'uret',d:'19 Ekim',t:'Küçük bir video serisi yapsam: karmaşık şeyleri bir dakikada anlatmak.',x:322,y:118},
+{id:5,h:'ogren',d:'27 Ekim',t:'Bir konuyu ancak birine anlatınca gerçekten anlıyorum.',x:346,y:192},
+{id:6,h:'enerji',d:'5 Kasım',t:'Öğlen kahvesini bırakınca gece daha iyi uyudum.',x:72,y:126},
+{id:7,h:'para',d:'11 Kasım',t:'Her ay kullanmadığım aboneliklere para gidiyor, bir bakmam lazım.',x:36,y:230,k:{t:'Kullanmadığın abonelikleri gözden geçir',w:'Tarih yok'}},
+{id:8,h:'ogren',d:'20 Kasım',t:'İspanyolcaya başlamak istiyorum ama her seferinde ikinci haftada bırakıyorum.',x:268,y:204},
+{id:9,h:'ev',d:'28 Kasım',t:'Odam dağınıkken hiçbir işe başlayamıyorum.',x:186,y:230},
+{id:10,h:'enerji',d:'6 Aralık',t:'Telefonu yatak odasına sokmadığım gece deliksiz uyudum.',x:44,y:80},
+{id:11,h:'uret',d:'12 Aralık',t:'Podcast dinlerken ve yürürken aklıma hep iyi fikirler geliyor.',x:344,y:66},
+{id:12,h:'ev',d:'18 Aralık',t:'Annemin doğum günü için hediye bakmalıyım, ayın 28’i.',x:222,y:276,k:{t:'Annen için doğum günü hediyesi bak',w:'28 Aralık’a kadar'}},
+{id:13,h:'para',d:'20 Aralık',t:'Kulaklık almak istiyorum ama eskisi hâlâ çalışıyor.',x:90,y:222}];
+let L=[[1,2,'İkisinde de akşamları zorlandığını yazmışsın.'],[4,5,'Video serisi, anlatarak öğrenmenin bir yolu olabilir.'],[2,8,'İkisi de başlayıp bıraktığın şeyler.'],[1,6,'Gece uykusu sabahki açıklığını etkiliyor olabilir.'],[6,10,'İkisi de seni daha iyi uyutan değişiklikler.'],[9,8,'İkisi de başlamak ve sürdürmekle ilgili.'],[1,9,'İkisi de ne zaman çalışabildiğini anlatıyor.'],[11,4,'Yürürken gelen fikirler bu seriye malzeme olabilir.'],[7,13,'İkisi de gerçekten ihtiyacın olana para harcamakla ilgili.']];
+let sel=1,filt='',ai='gpt',back=null,tt,cur=null,busy=0,tab='yaz';
+const by=i=>T.find(t=>t.id===i),links=i=>L.filter(l=>l[0]===i||l[1]===i).map(l=>[by(l[0]===i?l[1]:l[0]),l[2]]).filter(l=>l[0]);
+const quote=(t,n='')=>`<button class="quote" data-open="${t.id}">${esc(t.t)}<small>${n?esc(n):esc(TH[t.h][0]+' · '+t.d)}</small></button>`;
+const N=[['yaz','Yaz','M4 20l1-4L16 5l3 3L8 19z M14 7l3 3'],['kesfet','Keşfet','M6 7l11-1M6 7l5 11M17 6l-6 12'],['gorev','Görevler','M4 12l5 5L20 6'],['ara','Düşünceler','M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l4 4']];
+$('nav').innerHTML=N.map(n=>`<button data-tab="${n[0]}"><svg class="i" viewBox="0 0 24 24"><path d="${n[2]}"/>${n[0]==='kesfet'?'<g fill="currentColor"><circle cx="6" cy="7" r="2.4"/><circle cx="17" cy="6" r="2.4"/><circle cx="11" cy="18" r="2.4"/></g>':''}</svg>${n[1]}</button>`).join('');
+const mark=()=>document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+const go=(id,smooth=true)=>{const p=$('pages');p.scrollTo({left:N.findIndex(n=>n[0]===id)*p.clientWidth,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});tab=id;mark()};
+$('pages').addEventListener('scroll',()=>{const p=$('pages'),i=Math.round(p.scrollLeft/p.clientWidth);if(Math.abs(p.scrollLeft-i*p.clientWidth)<4&&N[i][0]!==tab){tab=N[i][0];mark();document.activeElement?.blur()}});
+new ResizeObserver(()=>go(tab,false)).observe($('pages'));
+function map(){
+  if(!by(sel))sel=T[0]?.id;const near=new Set(links(sel).map(l=>l[0].id));
+  $('map').innerHTML=Object.values(TH).map(h=>`<ellipse cx="${h[4]}" cy="${h[5]}" rx="${h[6]}" ry="${h[7]}" fill="light-dark(#ffe384,#40391b)"/>`).join('')+L.filter(l=>by(l[0])&&by(l[1])).map(l=>{const a=by(l[0]),b=by(l[1]),on=l[0]===sel||l[1]===sel;return`<path d="M${a.x} ${a.y}Q${(a.x+b.x)/2+(b.y-a.y)*.14} ${(a.y+b.y)/2-(b.x-a.x)*.14} ${b.x} ${b.y}" fill="none" stroke="var(--blue)" stroke-width="${on?3:1.5}" opacity="${on?1:.35}"/>`}).join('')
+  +T.map(t=>{const s=t.id===sel;return`<g data-node="${t.id}" role="button" tabindex="0" aria-label="${esc(t.t)}"><circle cx="${t.x}" cy="${t.y}" r="22" fill="transparent"/><circle cx="${t.x}" cy="${t.y}" r="${s?13:near.has(t.id)?10:7}" fill="${s||near.has(t.id)?'var(--blue)':'var(--ink)'}"/></g>`}).join('')
+  +Object.values(TH).map(h=>`<text x="${h[1]}" y="${h[2]}" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)" stroke="light-dark(#ffe384,#40391b)" stroke-width="5" paint-order="stroke" pointer-events="none">${h[0]}</text>`).join('');
+  const t=by(sel);$('pick').innerHTML=t?`<button data-open="${t.id}">${esc(t.t)}<br><small>${near.size?near.size+' düşünceyle bağlı, görmek için dokun':'Henüz bağlantısı yok'}</small></button>`:'';
+}
+function tasks(){const k=T.filter(t=>t.k).sort((a,b)=>!!a.k.off-!!b.k.off);
+  $('tasks').innerHTML=k.map(t=>`<div class="task ${t.k.off?'off':''}"><button class="box" data-tick="${t.id}" role="checkbox" aria-checked="${!!t.k.off}" aria-label="${esc(t.k.t)}"><i><svg class="i" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg></i></button><button data-open="${t.id}" style="min-height:44px"><b>${esc(t.k.t)}</b><small>${esc(t.k.w)} · ${t.d==='Bugün'?'bugünkü':esc(t.d)+' tarihli'} düşünceden</small></button></div>`).join('')||'<p>Bekleyen görev yok.</p>'}
+const SY=[[/hevesim|bırak|yarım|sıkıl|vazgeç/,[2,8]],[/uyku|uyu|gece|dinlen/,[10,6,1]],[/anlat|video|öğret|youtube/,[4,5]],[/gereksiz|harca|para|masraf/,[7,13]],[/çiçek|bitki|bahçe|sebze/,[3]],[/verim|odak|çalış|dağın/,[1,9]]];
+function list(){const v=low($('q').value.trim());let r=[...T].reverse();if(filt)r=r.filter(t=>t.h===filt);
+  if(v){const m=SY.filter(s=>s[0].test(v)).flatMap(s=>s[1]);r=r.filter(t=>m.length?m.includes(t.id):v.split(/\s+/).some(w=>w.length>2&&low(t.t).includes(w)))}
+  $('list').innerHTML=r.map(t=>quote(t)).join('')||'<p style="padding:16px 0">Önizlemede buna uyan örnek yok. Yukarıdaki aramaları dene.</p>';
+  $('themes').innerHTML=Object.entries(TH).map(([k,h])=>`<button data-theme-f="${k}" aria-pressed="${filt===k}">${h[0]}</button>`).join('')}
+$('tries').innerHTML=['hevesim kaçan şeyler','iyi dinlendiğim geceler','gereksiz harcama'].map(s=>`<button data-try="${s}">“${s}”</button>`).join('');
+function draw(){map();tasks();list();
+  $('why').innerHTML=[1,2].map(by).filter(Boolean).map(t=>quote(t)).join('');
+  $('old').innerHTML=by(4)?quote(by(4),by(11)?'19 Ekim’de yazmıştın. 12 Aralık’taki “yürürken fikir geliyor” düşüncen bunu hatırlattı.':''):'<p>Şimdilik yok.</p>';
+  const c=Object.entries(TH).map(([k,h])=>[h[0],T.filter(t=>t.h===k).length]).sort((a,b)=>b[1]-a[1]),m=Math.max(1,...c.map(x=>x[1]));
+  $('bars').innerHTML=c.map(x=>`<div class="bar"><span>${x[0]}</span><i style="width:${x[1]/m*100}%"></i><b>${x[1]}</b></div>`).join('')}
+function toast(s,undo){clearTimeout(tt);$('toast').innerHTML=`<span>${s}</span>${undo?'<button id="undo">Geri al</button>':''}`;if(undo)$('undo').onclick=()=>{undo();$('toast').innerHTML='';draw()};tt=setTimeout(()=>$('toast').innerHTML='',5000)}
+function sheet(html){if(!$('app').classList.contains('open'))back=document.activeElement;$('sheet').innerHTML=html;$('sheet').scrollTop=0;$('app').classList.add('open');$('pages').inert=$('nav').inert=true;$('sheet').focus({preventScroll:true})}
+function shut(){$('app').classList.remove('open');$('pages').inert=$('nav').inert=false;cur=null;back?.isConnected&&back.focus({preventScroll:true})}
+function open(id){const t=by(id);if(!t)return;cur=id;const l=links(id);
+  sheet(`<div class="row sp"><small>${esc(t.d)}</small><button class="lnk" data-shut>Kapat</button></div><p class="big">${esc(t.t)}</p>
+  ${t.k?`<h2>Görev</h2><p>${esc(t.k.t)}<br><small>${esc(t.k.w)}</small></p>`:''}
+  <h2>Bağlantılar</h2>${l.map(x=>quote(x[0],x[1])).join('')||'<p>Henüz yok. Yeni düşünceler geldikçe yeniden bakılır.</p>'}
+  <h2>Konu</h2><p><small>Yanlışsa doğrusuna dokun</small></p><div class="chips">${Object.entries(TH).map(([k,h])=>`<button data-set="${k}" aria-pressed="${t.h===k}">${h[0]}</button>`).join('')}</div>
+  <button class="lnk" data-del style="color:var(--ink);margin-top:10px">Düşünceyi sil</button>`)}
+function settings(){const O=[['gpt','ChatGPT','Plus hesabınla çalışır'],['claude','Claude','Ayrıca ücretli anahtar gerekir'],['free','Ücretsiz modeller','Sonraki sürümde',1]];
+  sheet(`<div class="row sp"><h1>Ayarlar</h1><button class="lnk" data-shut>Kapat</button></div><h2>Yapay zekâ</h2><div role="radiogroup" aria-label="Yapay zekâ">${O.map(o=>`<button class="opt" role="radio" data-ai="${o[0]}" aria-checked="${ai===o[0]}" ${o[3]?'disabled':''}><i></i><span><b>${o[1]}</b><small>${o[2]}</small></span></button>`).join('')}</div><h2>Yedek</h2><p>Düşüncelerin telefonunda durur. Yedek dosyasını istediğin yere kaydedebilirsin.</p><div class="ans"><button class="pill" data-bak="Yedek alındı (temsilî)">Yedek al</button><button class="pill" data-bak="Yedek geri yüklendi (temsilî)">Geri yükle</button></div>`)}
+const fit=()=>$('save').disabled=!$('text').value.trim();
+$('text').oninput=()=>{fit();if(!busy)$('done').innerHTML=''};
+$('sample').onclick=()=>{$('text').value='Spor salonuna yazılsam mı, ama işten sonra hep yorgunum. Cumaya kadar fiyatları bi sorayım.';$('done').innerHTML='';fit()};
+$('gear').onclick=settings;
+$('save').onclick=()=>{
+  const s=$('text').value.trim(),v=low(s);if(!s)return;const id=Math.max(0,...T.map(t=>t.id))+1,gym=/spor salonu/.test(v);
+  const h=(Object.entries(TH).find(([k,x])=>x[3].test(v))||['ogren'])[0],H=TH[h];let P=[-1];for(let i=0;i<40;i++){const a=i*2.4,q=Math.sqrt(i/40)*.8,x=H[4]+Math.cos(a)*H[6]*q,y=H[5]+Math.sin(a)*H[7]*q,m=Math.min(...T.map(o=>Math.hypot(o.x-x,o.y-y)),Math.abs(y-H[2]+5)*1.4);if(m>P[0])P=[m,x,y]}
+  const t={id,h,d:'Bugün',t:s,x:P[1],y:P[2]};
+  if(gym)t.k={t:'Spor salonu fiyatlarını sor',w:'Cumaya kadar'};else if(/lazım|yarın|unutma|sorayım|almalı|bakmalı|gerek|yapmalı|arayayım/.test(v))t.k={t:s.length>70?s.slice(0,67)+'…':s,w:'Tarih yok'};
+  T.push(t);$('text').value='';fit();const n=++busy;
+  $('done').innerHTML='<div class="pop"><p><b>Kaydedildi.</b> Çıkabilirsin, düzenleme arkada sürüyor.</p></div>';draw();
+  setTimeout(()=>{if(!by(id))return;
+    const c=gym?[[1,'Akşam yorgunluğu ders çalışmayı da zorlaştırıyor.'],[2,'Akşamları gitara da elin gitmiyor.']]:T.filter(o=>o.h===h&&o.id<id).slice(-2).map(o=>[o.id,'Aynı konudan (temsilî bağlantı).']);
+    c.filter(x=>by(x[0])).forEach(x=>L.push([id,x[0],x[1]]));sel=id;draw();if(n!==busy)return;busy=0;
+    if($('text').value)return;const k=links(id).length;
+    $('done').innerHTML=`<div class="pop"><p><b>${TH[t.h][0]}</b></p>${t.k?`<p>Görev: ${esc(t.k.t)}</p>`:''}<p>${k?k+' eski düşüncenle bağlandı.':'Henüz bağlantı bulunmadı.'}</p><button class="lnk" data-open="${id}" style="color:var(--blue);text-decoration:none">Bağlantıları gör</button></div>`},1700)};
+document.addEventListener('click',e=>{const b=e.target.closest('button,g[data-node]');if(!b)return;const d=b.dataset;
+  if(d.tab)go(d.tab);else if(d.node){sel=+d.node;map()}else if(d.open)open(+d.open);else if('shut'in d)shut();
+  else if(d.tick){const t=by(+d.tick);t.k.off=!t.k.off;tasks();if(t.k.off)toast('Görev tamamlandı',()=>t.k.off=false)}
+  else if(d.try){filt='';$('q').value=d.try;list()}else if(d.themeF){filt=filt===d.themeF?'':d.themeF;list()}
+  else if(d.set){by(cur).h=d.set;draw();const c=cur;open(c)}
+  else if('del'in d){const t=by(cur),i=T.indexOf(t);T.splice(i,1);shut();$('done').innerHTML='';draw();toast('Düşünce silindi',()=>T.splice(i,0,t))}
+  else if(d.ai){ai=d.ai;settings()}else if(d.bak)toast(d.bak);
+  else if(b.parentNode?.id==='ans'){[...b.parentNode.children].forEach(x=>x.setAttribute('aria-pressed',x===b));toast(b.textContent==='Mantıklı'?'Not aldım, bunun peşinden gideceğim':'Tamam, böyle bağlantıları azaltacağım')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')shut();const g=e.target.closest?.('g[data-node]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const id=g.dataset.node;sel=+id;map();document.querySelector(`g[data-node="${id}"]`).focus()}});
+$('veil').onclick=shut;$('q').oninput=list;$('clr').onclick=()=>{$('q').value='';list();$('q').focus()};
+const start=s=>{if(s?.T){T=s.T;L=s.L;ai=s.ai;tab=s.tab;$('text').value=s.text}fit();draw();mark();go(tab,false)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({T,L,ai,tab,text:$('text').value}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>

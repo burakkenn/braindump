@@ -1,0 +1,113 @@
+// Ekranları gerçek tarayıcı motorunda sınar. Kotlin tarafının yerine aşağıdaki sahte köprü geçer.
+// Çalıştırma: node tests/ui.cjs
+const { chromium } = require(process.env.PLAYWRIGHT || 'C:/claude_code/simlink/web/node_modules/playwright');
+const fs = require('fs'), path = require('path');
+const UI = path.join(__dirname, '../app/src/main/assets/ui'), OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
+const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', ttf: 'font/ttf' };
+
+function fake() {
+  const D = window.D = { thoughts: [], jobs: [], links: [], suggestions: [], signedIn: true, wasSignedIn: true, email: 'ornek@example.com', waiting: false, busy: false, wait: '', remind: '09:00', backupAt: 0, draft: '', calls: [], n: 100 };
+  const by = (l, id) => D[l].find(x => x.id === id), gone = {};
+  const del = (l, o) => { if (o.deleted) { gone[o.id] = by(l, o.id); D[l] = D[l].filter(x => x.id !== o.id) } else D[l].unshift(gone[o.id]) };
+  const F = {
+    state: () => { const { calls, n, ...s } = D; return s }, seen: () => D.suggestions.forEach(s => s.seen = true), draft: o => { D.draft = o.text },
+    send: o => { if (D.full) return { error: 'disk' }; D.draft = ''; D.thoughts.unshift({ id: ++D.n, text: o.text, at: Date.now(), state: 'pending', reply: null }); D.busy = true; return { id: D.n } },
+    retry: o => { by('thoughts', o.id).state = 'pending'; D.busy = true }, jobDone: o => { by('jobs', o.id).done = o.done }, jobSet: o => Object.assign(by('jobs', o.id), { text: o.text, due: o.due }),
+    jobDelete: o => del('jobs', o), thoughtDelete: o => del('thoughts', o), remind: o => { D.remind = o.time },
+    suggestion: o => { if (o.state === 'open') { D.suggestions.unshift(gone['s' + o.id]); D.jobs = D.jobs.filter(j => j.from !== o.id) } else { const s = gone['s' + o.id] = by('suggestions', o.id); D.suggestions = D.suggestions.filter(x => x !== s); if (o.state === 'accepted') D.jobs.push({ id: ++D.n, from: o.id, text: 'Öneriden iş', due: null, done: false, thought: null }) } },
+    login: () => { D.waiting = true }, loginCancel: () => { D.waiting = false }, loginPaste: o => ({ ok: o.url.includes('127.0.0.1') }), logout: () => { D.signedIn = false },
+  };
+  window.Native = { call: (n, j) => { const o = JSON.parse(j); D.calls.push([n, o]); return JSON.stringify((F[n] && F[n](o)) || {}) } };
+}
+const iso = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+const T = 'Spor salonuna yazılsam mı, ama işten sonra hep yorgunum. Cumaya kadar fiyatları bi sorayım.';
+
+async function run(b, w, h) {
+  const bad = [], ok = (c, m) => { if (!c) bad.push(m) };
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'tr-TR' }), p = await ctx.newPage();
+  p.setDefaultTimeout(5000);
+  p.on('pageerror', e => bad.push('hata: ' + e.message)); p.on('console', m => m.type() === 'error' && bad.push('konsol: ' + m.text()));
+  await p.route('**/*', r => { const f = path.join(UI, new URL(r.request().url()).pathname.slice(1)); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: TYPES[f.split('.').pop()] }) : r.fulfill({ status: 404 }) });
+  await p.addInitScript(fake);
+  const start = async seed => { await p.goto('https://braindump.invalid/index.html'); if (seed) { await p.evaluate(seed, { d1: iso(-1), d2: iso(2) }); } await p.evaluate(() => { onNative('insets', { top: 36, bottom: 20 }); onNative('changed', {}) }); await p.waitForTimeout(150) };
+  const shot = n => p.screenshot({ path: path.join(OUT, `${w}x${h}-${n}.png`) });
+  const text = s => p.locator(s).innerText(), see = async (s, x, m) => ok((await text(s)).includes(x), `${m}: "${x}" yok`);
+  const tell = (n, o) => p.evaluate(([n, o]) => onNative(n, o), [n, o || {}]);
+  const go = async k => { await tell('tab', { tab: k }); await p.waitForTimeout(120) };
+  const last = n => p.evaluate(n => { const c = D.calls.filter(c => c[0] === n).pop(); return c && c[1] }, n);
+  const fits = async n => { const r = await p.evaluate(() => { const o = [], W = innerWidth, root = document.querySelector('dialog[open]') || document.querySelector('section.on'); for (const e of root.querySelectorAll('button,p,b,small,h1,h2,input,textarea')) { const r = e.getBoundingClientRect(); if (!r.width || e.closest('[hidden]')) continue; if (r.left < -1 || r.right > W + 1) o.push('yandan taşıyor ' + e.textContent.slice(0, 20)); if (e.scrollWidth > e.clientWidth + 1 && !/INPUT|TEXTAREA/.test(e.tagName) && getComputedStyle(e).display !== 'inline') o.push('kesik ' + e.textContent.slice(0, 20)); if (e.tagName === 'BUTTON' && r.height < 44) o.push('küçük düğme ' + e.textContent.slice(0, 20)) } return o }); r.forEach(x => bad.push(n + ' ' + x)) };
+
+  // Boş açılış, giriş yokken
+  await start(() => { D.signedIn = D.wasSignedIn = false });
+  ok(await p.locator('#tx').inputValue() === '', 'açılış boş değil'); ok(!(await p.locator('#go').isEnabled()), 'boşken Gönder açık'); ok(await p.locator('#note').isVisible(), 'bağlan düğmesi yok');
+  ok(await p.evaluate(() => document.fonts.check('16px Outfit') && [...document.fonts].some(f => f.status === 'loaded')), 'yazı tipi yüklenmedi');
+  await fits('açılış'); await shot('a-bos'); for (const k of ['is', 'on', 'du']) { await go(k); await fits('boş ' + k) } await go('yaz');
+  await p.locator('#note').tap(); await see('dialog', 'Tarayıcıda girişi tamamla', 'giriş'); await fits('giriş');
+  await p.locator('#pa').fill('http://yanlis'); await p.locator('[data-paste]').tap(); await see('dialog', 'ait değil', 'yanlış adres');
+  await p.evaluate(() => { D.waiting = false }); await tell('login', { error: 'İnternete ulaşılamadı.' }); await see('dialog', 'İnternete ulaşılamadı.', 'giriş hatası');
+  await p.evaluate(() => { D.signedIn = true }); await tell('login', {}); ok(!(await p.locator('dialog').isVisible()), 'girişten sonra pencere kapanmadı'); ok(!(await p.locator('#note').isVisible()), 'bağlan düğmesi kaldı');
+
+  // Dolu defter
+  const seed = ({ d1, d2 }) => {
+    const at = Date.now() - 40 * 864e5; D.thoughts = [{ id: 9, text: 'Bugünkü eski not', at: Date.now() - 1000, state: 'done', reply: 'Tamam.' }, { id: 2, text: 'Gitarı yine bıraktım <b>kalın</b> & "tırnak"', at: at + 5, state: 'failed', reply: null }, { id: 1, text: 'Sabahları kafam daha açık.', at, state: 'done', reply: 'Sabahların iyi.' }];
+    D.jobs = [{ id: 20, text: 'Hediye bak', due: d1, done: false, thought: 9 }, { id: 21, text: 'Çokuzunbirkelimeçokuzunbirkelimeçokuzunbirkelimeçokuzunbirkelime', due: d2, done: false, thought: null }, { id: 22, text: 'Aboneliklere bak', due: null, done: false, thought: 9 }];
+    D.links = [{ a: 9, b: 1, reason: 'İkisi de sabahla ilgili.' }]; D.suggestions = [{ id: 31, text: 'Gitarı sabah 15 dakika dene.', reason: 'Akşam elinin gitmediğini yazmıştın.', seen: false, sources: [1] }, { id: 30, text: 'Yürürken konu düşün.', reason: 'İyi fikirler yürürken geliyor.', seen: true, sources: [1] }];
+  };
+  await start(seed);
+  ok(!(await text('#yaz .card')).includes('Bugünkü eski not'), 'eski düşünce açılışta görünüyor'); ok(/3[\s\S]*2[\s\S]*3/.test(await text('#tiles')), 'kutulardaki sayılar yanlış'); ok(await p.locator('#gear.due').count() === 1, 'yedek işareti yok');
+
+  // Gönder, oku, sonuç
+  await p.locator('#tx').fill(T); ok((await last('draft')).text === T, 'taslak kaydedilmedi'); await p.waitForTimeout(250); ok(await p.evaluate(() => { const c = getComputedStyle($('go')); return c.opacity === '1' && c.backgroundColor === 'rgb(255, 255, 255)' }), 'Gönder soluk'); await shot('b-yazili');
+  await p.locator('#go').tap(); await see('#r', 'ChatGPT okuyor', 'bekleme'); ok((await last('send')).text === T, 'metin değişmiş');
+  await p.evaluate(({ d2 }) => { const t = D.thoughts[0]; t.state = 'done'; t.reply = 'Karar vermeden önce fiyatı netleştirmek istiyorsun.'; D.busy = false; D.jobs.unshift({ id: 50, text: 'Salon fiyatlarını sor', due: d2, done: false, thought: t.id }); D.links.push({ a: t.id, b: 1, reason: 'Sabah açık olman spora da uyar.' }); D.suggestions.unshift({ id: 51, text: 'Sporu sabaha al.', reason: 'Sabahları kafan açık.', seen: false, sources: [1] }) }, { d2: iso(2) });
+  await tell('changed'); for (const x of ['netleştirmek', 'Salon fiyatlarını sor', 'Sabah açık olman', 'Sporu sabaha al']) await see('#r', x, 'cevap'); await p.waitForTimeout(350); await fits('cevap'); await shot('c-cevap');
+  await p.locator('#r [data-tab=is]').first().tap(); await p.waitForTimeout(700); ok(await p.evaluate(() => tab) === 'is', 'satır sekmeyi açmadı');
+  ok(await p.evaluate(() => onBack()) === true, 'geri tuşu'); await p.waitForTimeout(700); ok(await p.evaluate(() => tab) === 'yaz', 'geri tuşu açılışa dönmedi');
+  await p.locator('#new').tap(); ok(await p.locator('#tx').inputValue() === '' && await p.locator('#w').isVisible(), 'yeni düşünce boş değil'); ok(await p.evaluate(() => onBack()) === false, 'geri tuşu çıkışa izin vermiyor');
+
+  // Aksilikler
+  for (const [k, x] of [['OFFLINE', 'bağlantı gelince'], ['QUOTA', 'sınırın dolmuş'], ['LOGIN', 'bağlanınca okunacak']]) {
+    await p.locator('#tx').fill('deneme ' + k); await p.locator('#go').tap(); await p.evaluate(k => { D.busy = false; D.wait = k }, k); await tell('changed'); await see('#r', x, k); await fits(k); await p.locator('#new').tap(); await p.evaluate(() => { D.wait = '' });
+  }
+  await p.locator('#tx').fill('okunamayan'); await p.locator('#go').tap(); await p.evaluate(() => { D.busy = false; D.thoughts[0].state = 'failed' }); await tell('changed'); await p.locator('#r [data-retry]').tap(); await see('#r', 'ChatGPT okuyor', 'yeniden deneme'); await p.evaluate(() => { D.busy = false; D.thoughts[0].state = 'done' }); await tell('changed'); await p.locator('#new').tap();
+  await p.evaluate(() => { D.full = 1 }); await p.locator('#tx').fill('kaybolmasın'); await p.locator('#go').tap(); ok(await p.locator('#tx').inputValue() === 'kaybolmasın', 'kaydedilemeyen yazı silindi'); await p.evaluate(() => { D.full = 0 });
+  await tell('fresh'); ok(await p.locator('#tx').inputValue() === 'kaybolmasın', 'taslak 5 dakika sonra silindi'); await p.locator('#tx').fill('');
+  await p.locator('#tx').fill('kısa'); await p.locator('#go').tap(); await tell('fresh'); ok(await p.locator('#w').isVisible() && await p.locator('#tx').inputValue() === '', '5 dakika sonra boş değil');
+
+  // Yapılacaklar
+  await start(seed); await go('is'); await see('#is', 'Günü geçti', 'geçmiş tarih'); await fits('işler'); await shot('d-isler');
+  await p.locator('[data-ck="22"]').tap(); ok((await last('jobDone')).done === true, 'iş bitmedi'); await p.waitForTimeout(250); await p.locator('#toast button').tap(); ok((await last('jobDone')).done === false, 'geri alınmadı');
+  await p.locator('[data-job="22"]').tap(); await p.waitForTimeout(350); await fits('iş düzelt'); await shot('e-is-duzelt'); ok(await p.evaluate(() => document.activeElement.id) !== 'jt', 'klavye kendiliğinden açılır');
+  await p.locator('#jt').fill('Yeni ad'); await p.locator('#jd').fill('2027-03-04'); await p.locator('[data-save]').tap(); const js = await last('jobSet'); ok(js.text === 'Yeni ad' && js.due === '2027-03-04', 'iş düzeltilmedi'); await see('#is', '4 Mart 2027', 'yeni tarih');
+  await p.locator('[data-job="22"]').tap(); await p.locator('[data-nodate]').tap(); await p.locator('[data-save]').tap(); ok((await last('jobSet')).due === null, 'tarih kalkmadı');
+  await p.locator('[data-job="22"]').tap(); await p.locator('[data-jdel]').tap(); ok(!(await text('#is')).includes('Yeni ad'), 'iş silinmedi');
+
+  // Öneriler
+  await go('on'); ok(!!(await last('seen')), 'öneri görüldü sayılmadı'); ok(await p.evaluate(() => $('on').scrollTop) === 0, 'öneriler başlığı kaymış'); await fits('öneriler'); await shot('f-oneriler');
+  await p.locator('[data-add="31"]').tap(); await p.waitForTimeout(400); ok((await last('suggestion')).state === 'accepted', 'öneri eklenmedi'); await p.locator('#toast button').tap(); ok((await last('suggestion')).state === 'open', 'öneri geri gelmedi');
+  await p.locator('[data-no="31"]').tap(); await p.waitForTimeout(400); ok((await last('suggestion')).state === 'rejected', 'öneri kalkmadı');
+
+  // Düşünceler, arama, bağlar
+  await go('du'); await see('#tl', '<b>kalın</b> & "tırnak"', 'işaretli metin'); ok(await p.locator('#tl b').count() === 0, 'metin sayfaya karıştı'); await see('#tl', 'ChatGPT okuyamadı', 'okunamadı notu'); await fits('düşünceler'); await shot('g-dusunceler');
+  await p.locator('#q').fill('SABAHLARI'); ok(await p.locator('#tl .th').count() === 1, 'arama'); await p.locator('[data-mean]').tap(); await see('#tl', 'arıyor', 'anlam araması'); await tell('search', { q: 'SABAHLARI', ids: [9, 777, 1] }); ok(await p.locator('#tl .th').count() === 2, 'anlam sonucu');
+  await p.locator('#q').fill('yokbu'); await p.locator('[data-mean]').tap(); await tell('search', { q: 'yokbu', error: 'İnternete ulaşamadım.' }); await see('#tl', 'İnternete ulaşamadım.', 'arama hatası'); await p.locator('#q').fill('');
+  await p.locator('[data-th="9"]').first().tap(); await see('dialog', 'İkisi de sabahla ilgili.', 'bağ'); await p.waitForTimeout(350); await fits('ayrıntı'); await shot('h-ayrinti'); await p.locator('dialog [data-th="1"]').tap(); await see('dialog', 'Bugünkü eski not', 'ters bağ');
+  await p.locator('[data-del]').tap(); ok(await p.locator('#tl .th').count() === 2, 'silinmedi'); await p.waitForTimeout(250); await p.locator('#toast button').tap(); ok(await p.locator('#tl .th').count() === 3, 'silme geri alınmadı');
+
+  // Ayarlar
+  await go('yaz'); await p.locator('#gear').tap(); await p.waitForTimeout(350); await see('dialog', 'ornek@example.com', 'hesap'); ok(await p.evaluate(() => $('dg').scrollTop) === 0, 'ayarlar kaymış açılıyor'); await fits('ayarlar'); await shot('i-ayarlar');
+  await p.locator('#rt').fill('08:30'); await p.locator('#rt').dispatchEvent('change'); ok((await last('remind')).time === '08:30', 'saat'); await p.locator('[data-remind]').tap(); ok((await last('remind')).time === '', 'hatırlatma kapanmadı'); await p.locator('[data-backup]').tap(); ok(!!(await last('backup')), 'yedek');
+  ok(await p.evaluate(() => onBack()) === true && !(await p.locator('dialog').isVisible()), 'geri tuşu pencereyi kapatmadı');
+
+  // Parmakla kaydırma
+  const c = await ctx.newCDPSession(p), y = h * .45; const swipe = async (a, z) => { await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a, y, id: 1 }] }); for (let i = 1; i <= 8; i++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a + (z - a) * i / 8, y, id: 1 }] }); await p.waitForTimeout(16) } await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(700) };
+  await swipe(w * .85, w * .1); ok(await p.evaluate(() => tab) === 'is', 'sola kaydırma'); await swipe(w * .1, w * .85); ok(await p.evaluate(() => tab) === 'yaz', 'sağa kaydırma');
+  // Klavye açıkken
+  await p.setViewportSize({ width: w, height: Math.round(h * .6) }); await p.locator('#tx').fill(T + ' ' + T); const g = await p.locator('#go').boundingBox(); ok(g && g.y + g.height <= h * .6, 'klavye açıkken Gönder görünmüyor'); await shot('j-klavye');
+  await ctx.close(); console.log(`${w}x${h}: ${bad.length ? '\n  ' + bad.join('\n  ') : 'tamam'}`); return bad.length;
+}
+(async () => {
+  const b = await chromium.launch({ channel: 'msedge' });
+  const r = await Promise.all([[412, 860], [384, 824], [360, 640]].map(([w, h]) => run(b, w, h).catch(e => { console.log(`${w}x${h}: ${e.message.split('\n').slice(0, 9).join(' ') + (e.stack.match(/ui.cjs:\d+:\d+/g) || []).join()}`); return 1 })));
+  await b.close(); process.exit(r.some(Boolean) ? 1 : 0);
+})();

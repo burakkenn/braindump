@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>BrainDump</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app"><div id="stage" style="--x:0;--p:0"><div id="bg"></div>
+<main>
+<section id="yaz"><div class="card"><div class="top"><p class="sub" id="hi"></p><button id="gear" aria-label="Ayarlar"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div>
+<form id="w"><textarea id="tx" aria-label="Aklındakini yaz" placeholder="Aklında ne var?"></textarea>
+<button type="button" id="note" data-login hidden><span><b>ChatGPT'ye bağlan</b><small>Yazdıkların kaydedilir, bağlanınca okunur.</small></span></button>
+<div class="foot"><button class="go" id="go" disabled>Gönder<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></form><div id="r" hidden></div></div><div id="tiles"></div></section>
+<section id="is"></section><section id="on"></section>
+<section id="du"><h1>Düşünceler</h1><input id="q" type="text" enterkeyhint="search" autocomplete="off" aria-label="Düşüncelerde ara" placeholder="Ara"><div id="tl"></div></section>
+</main><nav id="nav" aria-label="Sekmeler"></nav><div id="toast" role="status"></div><dialog id="dg"></dialog></div></div>
+<script src="app.js"></script>
+</body>
+</html>

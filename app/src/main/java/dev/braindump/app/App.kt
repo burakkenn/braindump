@@ -1,0 +1,107 @@
+package dev.braindump.app
+
+import android.app.Application
+import android.content.Context
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Uygulamanın tek örnekleri ve ekranın istediği, pencere gerektirmeyen işler. */
+class App : Application() {
+    val db by lazy { Db(this) }
+    val auth by lazy { Auth(KeystoreVault(this), RealHttp) }
+    private val ai: Ai by lazy { ChatGpt(auth, RealHttp, { db.meta("model") }, { db.meta("model", it) }) }
+    val organizer by lazy { Organizer(db, ai, changed = { tell("changed") }) }
+    private val prefs by lazy { getSharedPreferences("ayar", Context.MODE_PRIVATE) }
+    private val reader = Executors.newSingleThreadExecutor()
+    private val busy = AtomicInteger()
+
+    /** Bitmiş ama ekranda henüz gösterilmemiş giriş; boş metin başarı demektir. */
+    @Volatile var loginResult: String? = null
+
+    /** Ekran kapalıyken biten arama, dönünce yeniden iletilir. */
+    @Volatile var searchResult: JSONObject? = null
+
+    /** Ekran açıkken haberleri ona iletir. */
+    @Volatile var listener: ((String, JSONObject) -> Unit)? = null
+    fun tell(name: String, o: JSONObject = JSONObject()) { listener?.invoke(name, o) }
+
+    var remind: String
+        get() = prefs.getString("remind", "09:00")!!
+        set(v) { prefs.edit().putString("remind", v).apply(); Reminder.arm(this) }
+    var backupAt: Long
+        get() = prefs.getLong("backupAt", 0)
+        set(v) { prefs.edit().putLong("backupAt", v).apply() }
+    var askedNotify: Boolean
+        get() = prefs.getBoolean("askedNotify", false)
+        set(v) { prefs.edit().putBoolean("askedNotify", v).apply() }
+
+    override fun onCreate() { super.onCreate(); Reminder.arm(this) }
+
+    /** Bekleyenleri okutur. Uygulama kapanırsa ya da internet yoksa işi ReadJob sürdürür. */
+    fun read(review: Boolean = false, done: (Outcome?) -> Unit = {}) {
+        busy.incrementAndGet()
+        reader.execute {
+            val r = runCatching { organizer.run() }.getOrNull()
+            busy.decrementAndGet(); tell("changed")
+            done(r)
+            if (review && r == Outcome.DONE) runCatching { organizer.review() }
+        }
+    }
+
+    fun readSoon() { if (db.pending().isNotEmpty()) { ReadJob.schedule(this); read(done = ::settle) } }
+    private fun settle(r: Outcome?) { if (r == Outcome.DONE || r == Outcome.LOGIN) { ReadJob.cancel(this); if (r == Outcome.DONE && db.pending().isNotEmpty()) ReadJob.schedule(this) } }
+
+    /** Ekran öne gelince. */
+    fun opened() {
+        runCatching { db.purge() }
+        if (!auth.signedIn) return
+        if (db.pending().isNotEmpty()) ReadJob.schedule(this)
+        read(review = true, done = ::settle)
+    }
+
+    private fun state(): JSONObject = db.state(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        .put("signedIn", auth.signedIn).put("wasSignedIn", auth.known).put("email", auth.email).put("waiting", auth.waiting).put("busy", busy.get() > 0)
+        .put("wait", db.meta("wait") ?: "").put("remind", remind).put("backupAt", backupAt).put("draft", prefs.getString("draft", ""))
+
+    private fun search(q: String) = Thread {
+        val o = JSONObject().put("q", q)
+        try { o.put("ids", org.json.JSONArray(organizer.search(q))) } catch (e: AiProblem) {
+            o.put("error", when (e) {
+                is AiProblem.Offline -> "İnternete ulaşamadım."; is AiProblem.Quota -> "ChatGPT kullanım sınırın dolmuş, sonra dene."
+                is AiProblem.NeedLogin -> "Bunun için önce ChatGPT’ye bağlan."; is AiProblem.Broken -> "ChatGPT’den düzgün bir cevap gelmedi."
+            })
+        } catch (e: Exception) { o.put("error", "Arama yapılamadı.") }
+        searchResult = o
+        tell("search", o)
+    }.start()
+
+    /** Ekrandan gelen istek. Bilinmeyen ad null döner. */
+    fun handle(name: String, o: JSONObject): JSONObject? {
+        val id = o.optLong("id")
+        when (name) {
+            "state" -> return state()
+            "draft" -> prefs.edit().putString("draft", o.getString("text")).apply()
+            "send" -> {
+                val text = o.getString("text"); require(text.isNotBlank())
+                val new = db.addThought(text)
+                prefs.edit().remove("draft").apply()
+                runCatching { readSoon() } // düşünce artık kayıtlı; buradaki aksilik "kaydedilemedi" sayılmasın
+                return JSONObject().put("id", new)
+            }
+            "retry" -> { db.setState(id, "pending"); readSoon() }
+            "seen" -> db.seen()
+            "suggestion" -> db.suggestion(id, o.getString("state").also { require(it in setOf("open", "accepted", "rejected")) })
+            "jobDone" -> db.jobDone(id, o.getBoolean("done"))
+            "jobSet" -> db.setJob(id, o.getString("text"), if (o.isNull("due")) null else validDay(o.getString("due")))
+            "jobDelete" -> db.deleteJob(id, o.getBoolean("deleted"))
+            "thoughtDelete" -> { db.deleteThought(id, o.getBoolean("deleted")); if (!o.getBoolean("deleted")) readSoon() }
+            "search" -> search(o.getString("q"))
+            "remind" -> remind = o.getString("time").also { require(it.isEmpty() || Reminder.time(it) != null) }
+            else -> return null
+        }
+        return JSONObject()
+    }
+}

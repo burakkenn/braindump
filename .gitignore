@@ -1,0 +1,9 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+.superpowers/
+.idea/
+node_modules/
+tests/out/
