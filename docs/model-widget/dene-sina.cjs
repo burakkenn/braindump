@@ -1,0 +1,13 @@
+// Dokunulabilir widget önizlemesini sınar: node docs/model-widget/dene-sina.cjs
+const { chromium } = require('C:/claude_code/simlink/web/node_modules/playwright'), path = require('path');
+(async () => { const b = await chromium.launch({ channel: 'msedge' });
+  const r = await Promise.all([[412, 780], [360, 560], [1200, 900]].map(async ([w, h]) => { const bad = [], ok = (c, m) => c || bad.push(m), p = await (await b.newContext({ viewport: { width: w, height: h }, hasTouch: true })).newPage(); p.setDefaultTimeout(4000); p.on('pageerror', e => bad.push(e.message));
+    await p.goto('file:///' + path.join(__dirname, 'dene/index.html').replace(/\\/g, '/')); await p.evaluate(() => document.fonts.ready); ok(await p.evaluate(() => [...document.fonts].some(f => f.status === 'loaded')), 'yazı tipi');
+    const fit = async n => (await p.evaluate(() => [...document.querySelectorAll('button,#say,h1,.it')].filter(e => e.checkVisibility({ visibilityProperty: true }) && !e.closest('[inert]')).filter(e => { const r = e.getBoundingClientRect(); return r.right > innerWidth || r.left < 0 || r.bottom > innerHeight || e.scrollWidth > e.clientWidth + 1 || (e.tagName === 'BUTTON' && r.height < 44) }).map(e => e.textContent.slice(0, 20)))).forEach(x => bad.push(n + ': ' + x));
+    await fit('ana'); ok(await p.evaluate(() => $('wd').getBoundingClientRect().bottom < $('sz').getBoundingClientRect().top), 'widget düğmelere biniyor');
+    await p.tap('#open'); await p.waitForTimeout(300); ok(await p.evaluate(() => document.activeElement.id) === 'tx', 'odak'); await fit('kutu'); const alt = await p.evaluate(() => Math.round($('box').getBoundingClientRect().bottom));
+    await p.fill('#tx', 'Deneme <b>x</b>'); await p.locator('#dim').tap({ position: { x: 20, y: 20 } }); await p.waitForTimeout(300); ok((await p.innerText('#ot')).startsWith('Deneme'), 'taslak gitti');
+    await p.tap('#open'); await p.waitForTimeout(300); await p.tap('#full'); await p.waitForTimeout(300); ok(await p.inputValue('#at') === 'Deneme <b>x</b>', 'uygulamaya yazı gelmedi'); await p.tap('#home'); await p.waitForTimeout(300);
+    await p.tap('#open'); await p.waitForTimeout(300); await p.tap('#go'); await p.waitForTimeout(300); ok(await p.innerText('#n') === '4', 'sayı'); await fit('gönderildi');
+    await p.tap('[data-t=du]'); await p.waitForTimeout(300); ok((await p.innerText('#list')).startsWith('Deneme <b>x</b>'), 'liste'); await fit('liste'); await p.tap('#home'); await p.waitForTimeout(300); await p.tap('[data-s="0"]'); ok(!(await p.isVisible('#tl')), 'küçük'); await fit('küçük');
+    console.log(w + 'x' + h, bad.length ? bad : 'tamam', 'kutunun altı', alt); return bad.length })); await b.close(); process.exit(r.some(Boolean) ? 1 : 0) })();

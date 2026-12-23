@@ -94,6 +94,9 @@ async function run(b, w, h) {
   await p.locator('[data-th="9"]').first().tap(); await see('dialog', 'İkisi de sabahla ilgili.', 'bağ'); await p.waitForTimeout(350); await fits('ayrıntı'); await shot('h-ayrinti'); await p.locator('dialog [data-th="1"]').tap(); await see('dialog', 'Bugünkü eski not', 'ters bağ');
   await p.locator('[data-del]').tap(); ok(await p.locator('#tl .th').count() === 2, 'silinmedi'); await p.waitForTimeout(250); await p.locator('#toast button').tap(); ok(await p.locator('#tl .th').count() === 3, 'silme geri alınmadı');
 
+  // Widget kutusunda yazılan taslak uygulamaya gelir
+  await p.evaluate(() => { D.draft = 'Kutuda yarım' }); await tell('changed'); await tell('tab', { tab: 'yaz', write: true }); await p.waitForTimeout(120); ok(await p.locator('#tx').isVisible() && await p.locator('#tx').inputValue() === 'Kutuda yarım', 'kutu taslağı gelmedi'); await p.locator('#tx').fill('');
+
   // Ayarlar
   await go('yaz'); await p.locator('#gear').tap(); await p.waitForTimeout(350); await see('dialog', 'ornek@example.com', 'hesap'); ok(await p.evaluate(() => $('dg').scrollTop) === 0, 'ayarlar kaymış açılıyor'); await fits('ayarlar'); await shot('i-ayarlar');
   await p.locator('[data-models]').tap(); await see('dialog', 'Modelleri ChatGPT’den alıyorum', 'liste yokken'); ok(!!(await last('models')), 'model listesi istenmedi');

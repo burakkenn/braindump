@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>BrainDump widget denemesi</title>
+<meta name="claude:search" content="Bir not alma uygulamasının ana ekran widget denemesi. Widget’a dokununca küçük bir yazma kutusu açılır, gönderince kapanır. Koyu petrol yeşili ve turuncu tonlarda, telefon ekranı görünümünde.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:Outfit;src:url(outfit.ttf);font-weight:100 900}
+:root{color-scheme:dark;--eo:cubic-bezier(.23,1,.32,1);--app:radial-gradient(70% 90% at 90% 0,#1f7378,#1c6d7200),radial-gradient(80% 90% at 5% 100%,#963f24,#8d3b2200),#0b2229}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#0a1417;color:#fff;font:17px/1.35 Outfit,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;text-align:start;transition:transform .14s var(--eo)}button:active{transform:scale(.97)}
+button:focus-visible{outline:2.5px solid #fff;outline-offset:2px;border-radius:12px}
+#say{flex:none;width:100%;max-width:412px;padding:12px 18px;min-height:70px;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:500;color:#ffc2dc;text-wrap:balance}
+#ph{flex:1;min-height:0;max-height:820px;width:100%;max-width:412px;position:relative;overflow:hidden;border-radius:30px 30px 0 0;background:radial-gradient(80% 50% at 80% 10%,#5a6b86,#0000),radial-gradient(90% 60% at 10% 90%,#4a3d5e,#0000),#26303f}
+#clock{text-align:center;font-size:60px;font-weight:300;padding-top:24px;line-height:1}#date{text-align:center;opacity:.85;margin:4px 0 0}
+#wd{position:absolute;top:136px;left:14px;right:14px;border-radius:30px;padding:12px;background:var(--app)}
+#open{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:4px 4px 4px 14px;font-size:24px;font-weight:500}#open span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pen{width:52px;height:52px;flex:none;border-radius:50%;background:#fff;display:grid;place-items:center}.pen svg{width:24px;fill:none;stroke:#0b2a33;stroke-width:2;stroke-linejoin:round}
+#tl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}#tl button{border-radius:20px;padding:12px 10px;font-size:14px;font-weight:500;border:1px solid color-mix(in srgb,var(--c) 45%,#0000);background:linear-gradient(165deg,color-mix(in srgb,var(--c) 40%,#0b222900),color-mix(in srgb,var(--c) 17%,#0b222900))}#tl b{display:block;font-size:36px;line-height:1;font-weight:600;margin-bottom:8px;color:color-mix(in srgb,var(--c) 62%,#fff)}
+#pulse{position:absolute;inset:-5px;border:3px dashed #ff5fa8;border-radius:34px;pointer-events:none}
+#sz{position:absolute;left:14px;right:14px;bottom:calc(18px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:28px;background:#0b1518b0}#sz button{min-height:46px;border-radius:24px;text-align:center;font-weight:600}#sz [aria-checked=true]{background:#fff;color:#0b2a33}
+#dim{position:absolute;inset:0;background:#0008;opacity:0;pointer-events:none;transition:opacity .2s}
+#box{position:absolute;top:136px;left:14px;right:14px;border-radius:30px;padding:16px;background:var(--app);opacity:0;visibility:hidden;transform:scale(.96);transform-origin:50% 0;transition:opacity .16s var(--eo),transform .22s var(--eo),visibility 0s .2s}
+.on #box{opacity:1;visibility:visible;transform:none;transition-delay:0s}.on #dim{opacity:1;pointer-events:auto}
+textarea{display:block;width:100%;border:0;outline:0;background:none;color:inherit;resize:none;font:500 23px/1.28 Outfit,system-ui,sans-serif;caret-color:#fff;padding:4px 6px}textarea::placeholder{color:#cfdddf;opacity:1}#tx{height:104px}
+.f{display:flex;justify-content:space-between;align-items:center;margin-top:8px}.ln{min-height:48px;padding:0 6px;color:#cfdddf;text-decoration:underline;text-underline-offset:4px}.go{min-height:52px;padding:0 26px;border-radius:26px;background:#fff;color:#0b2a33;font-weight:600;transition:transform .14s var(--eo),opacity .18s}.go:disabled{opacity:.35}
+#ts{position:absolute;left:20px;right:20px;bottom:92px;text-align:center;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .24s var(--eo)}#ts.on{opacity:1;transform:none}#ts span{display:inline-block;background:#fff;color:#0b2a33;border-radius:22px;padding:14px 22px;font-weight:500}
+#ap{position:absolute;inset:0;background:var(--app);padding:22px 20px;display:flex;flex-direction:column;visibility:hidden;opacity:0;transform:scale(.94);transition:opacity .18s var(--eo),transform .24s var(--eo),visibility 0s .24s}#ap.on{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+#ap h1{font-size:36px;line-height:1.2;font-weight:600;letter-spacing:-.03em}#ap .it{background:linear-gradient(160deg,#ffffff26,#ffffff12);border:1px solid #ffffff2b;border-radius:22px;padding:15px 17px;margin-top:10px;overflow-wrap:anywhere}#list{flex:1;overflow-y:auto;min-height:0}#at{flex:1;font-size:28px;min-height:0;padding:14px 0}
+#home{min-height:52px;border-radius:26px;background:#ffffff26;text-align:center;font-weight:600;margin-top:12px;flex:none}
+@media(min-width:500px){#ph{border-radius:44px;margin-bottom:20px}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+</style></head><body>
+<p id="say" role="status"></p>
+<div id="ph"><p id="clock">20:15</p><p id="date">Senin ana ekranın (temsilî)</p>
+<div id="wd"><button id="open"><span id="ot">Aklında ne var?</span><i class="pen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></i></button>
+<div id="tl"><button data-t="is" style="--c:#f6cb52"><b>4</b>Yapılacaklar</button><button data-t="on" style="--c:#ff9a78"><b>2</b>Öneriler</button><button data-t="du" style="--c:#a9e0cb"><b id="n">3</b>Düşünceler</button></div><div id="pulse"></div></div>
+<div id="sz" role="radiogroup" aria-label="Widget boyutu"><button role="radio" aria-checked="true" data-s="1">Büyük widget</button><button role="radio" aria-checked="false" data-s="0">Küçük widget</button></div>
+<div id="dim"></div>
+<div id="box" role="dialog" aria-label="Yazma kutusu"><textarea id="tx" aria-label="Aklındakini yaz" placeholder="Aklında ne var?"></textarea><div class="f"><button class="ln" id="full">Uygulamayı aç</button><button class="go" id="go" disabled>Gönder</button></div></div>
+<div id="ts" role="status"><span>Kaydettim, ChatGPT okuyor</span></div>
+<div id="ap" aria-label="BrainDump uygulaması"><h1 id="ah"></h1><div id="list"></div><textarea id="at" aria-label="Uygulamada yaz" placeholder="Aklında ne var?"></textarea><button id="home">Ana ekrana dön</button></div>
+</div>
+<script>
+const $=i=>document.getElementById(i),ph=$('ph'),tx=$('tx');let tt;
+const D={is:['Yapılacaklar',['Spor salonunun fiyatını sor','Kütüphane kitabını geri ver','Dişçiden randevu al','Kargoyu teslim al']],on:['Öneriler',['Sabahları yürümeyi bir hafta dene','Fiyatları tek listede topla']],du:['Düşünceler',['Sabahları daha rahat düşünüyorum','Spor salonuna yazılsam mı','Yeni bir kitaba başlasam']]};
+const say=s=>$('say').textContent=s,START='Pembe çerçeveli widget’ta “Aklında ne var?” yazısına dokun.';
+const sync=()=>{$('go').disabled=!tx.value.trim();$('ot').textContent=tx.value.trim()||'Aklında ne var?';$('n').textContent=D.du[1].length};
+function box(on){ph.classList.toggle('on',on);$('wd').inert=$('sz').inert=on;$('box').inert=!on;if(on){tx.focus({preventScroll:true});$('pulse').hidden=true}else tx.blur();scrollTo(0,0)}
+function app(t){box(false);$('ah').textContent=t?D[t][0]:'İyi akşamlar';$('list').hidden=!t;$('at').hidden=!!t;$('list').replaceChildren(...(t?D[t][1]:[]).map(s=>{const p=document.createElement('p');p.className='it';p.textContent=s;return p}));$('at').value=tx.value;$('ap').classList.add('on');$('ap').inert=false;$('wd').inert=$('sz').inert=true;$('pulse').hidden=true;say(t?'Sayıya dokununca uygulama o sekmeyle açılır.':'Uygulama açıldı, yazdığın da buraya geldi.')}
+$('open').onclick=()=>{box(true);say('Uygulama açılmadı, sadece bu kutu geldi. Bir şey yaz, Gönder’e bas.')};
+$('dim').onclick=()=>{box(false);sync();say(tx.value.trim()?'Kutu kapandı, yazdığın kaybolmadı.':START)};
+tx.oninput=sync;$('full').onclick=()=>app();
+$('go').onclick=()=>{D.du[1].unshift(tx.value.trim());tx.value='';box(false);sync();$('ts').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('ts').classList.remove('on'),3000);say('Bitti, hâlâ ana ekrandasın. Yazdığını görmek için Düşünceler’e dokun.')};
+$('tl').onclick=e=>{const b=e.target.closest('button');if(b)app(b.dataset.t)};
+$('home').onclick=()=>{tx.value=$('at').hidden?tx.value:$('at').value;$('ap').classList.remove('on');$('ap').inert=true;$('wd').inert=$('sz').inert=false;sync();say(START)};
+$('sz').onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$('sz').children].forEach(x=>x.setAttribute('aria-checked',x===b));$('tl').hidden=b.dataset.s==='0';say(b.dataset.s==='0'?'Küçük hâlinde yalnızca yazma satırı kalır.':START)};
+$('ap').inert=$('box').inert=true;say(START);sync();
+</script></body></html>

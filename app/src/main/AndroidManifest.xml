@@ -36,6 +36,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Widget'tan açılan küçük yazma kutusu. Kendi penceresinde durur, uygulamayı öne getirmez. -->
+        <activity
+            android:name=".WriteActivity"
+            android:exported="false"
+            android:theme="@style/Kutu"
+            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+        <receiver android:name=".Widget" android:exported="false" android:label="BrainDump">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+        </receiver>
+
         <service android:name=".LoginService" android:exported="false" android:foregroundServiceType="shortService" />
         <service android:name=".ReadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 

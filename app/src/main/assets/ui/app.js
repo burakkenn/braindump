@@ -117,6 +117,7 @@ function load() {
   S = call('state'); $('note').hidden = S.signedIn; $('note').querySelector('b').textContent = S.wasSignedIn ? 'ChatGPT’ye yeniden bağlan' : 'ChatGPT’ye bağlan';
   const old = 30 * 864e5, first = S.thoughts.length ? S.thoughts[S.thoughts.length - 1].at : Date.now();
   $('gear').classList.toggle('due', Date.now() - (S.backupAt || first) > old);
+  if (!cur && $('tx').value !== S.draft) { $('tx').value = S.draft; size() } // widget kutusunda yazılan buraya da gelir
   lists(); answer();
 }
 
@@ -235,7 +236,7 @@ window.onNative = (n, o) => {
   else if (n === 'search') { if (found && found.q === o.q) { found = o; find() } }
   else if (n === 'toast') { load(); if (dlg === 'set') settings(); $('dg').open && $('dg').close(); toast(o.text) }
   else if (n === 'fresh') { if ($('dg').open && dlg !== 'set' && dlg !== 'hak' && dlg !== 'model') $('dg').close(); load(); blank(); show('yaz', 1) }
-  else if (n === 'tab') { if ($('dg').open) $('dg').close(); show(o.tab, 1) }
+  else if (n === 'tab') { if ($('dg').open) $('dg').close(); if (o.write) blank(); show(o.tab, 1) }
   else if (n === 'insets') { st.style.setProperty('--st', o.top + 'px'); st.style.setProperty('--sb', o.bottom + 'px') }
 };
 /** Geri tuşu: önce pencereyi kapatır, sonra açılışa döner. Yapacak bir şey yoksa false. */

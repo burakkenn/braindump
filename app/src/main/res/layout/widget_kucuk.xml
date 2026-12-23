@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/kart" android:clipToOutline="true" android:paddingHorizontal="10dp">
+    <FrameLayout android:id="@+id/yaz" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingStart="12dp">
+        <ImageView android:id="@+id/soru" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_vertical|start" android:layout_marginEnd="60dp" android:adjustViewBounds="true" android:importantForAccessibility="no" />
+        <ImageView android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center_vertical|end" android:background="@drawable/hap" android:scaleType="center" android:src="@drawable/kalem" android:importantForAccessibility="no" />
+    </FrameLayout>
+</FrameLayout>

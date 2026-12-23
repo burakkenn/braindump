@@ -60,4 +60,66 @@ class AppTest {
             c.pause().stop(); assertNull(app.listener); c.start().resume(); assertNotNull(app.listener)
         }
     }
+
+    private fun box(top: Int? = null) = org.robolectric.Robolectric.buildActivity(WriteActivity::class.java, android.content.Intent().apply { top?.let { sourceBounds = android.graphics.Rect(0, it, 100, it + 100) } })
+    private fun android.app.Activity.edit() = findViewById<android.widget.EditText>(R.id.yazi)
+    private val toast get() = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+
+    @Test fun boxSavesAndCloses() = box().use { c ->
+        val a = c.setup().get(); val go = a.findViewById<android.view.View>(R.id.gonder); assertFalse(go.isEnabled)
+        a.edit().setText("  "); assertFalse(go.isEnabled); a.edit().setText(" Yeni fikir\n"); go.performClick(); go.performClick()
+        assertEquals("Yeni fikir", app.db.thoughts().single().text); assertEquals("", app.draft); assertTrue(a.isFinishing); assertEquals("Kaydettim, ChatGPT’ye bağlanınca okunacak", toast)
+        assertNull(shadowOf(a).nextStartedActivity)
+    }
+
+    @Test fun boxKeepsUnsentText() {
+        app.draft = "yarım"
+        box().use { c -> val a = c.setup().get(); assertEquals("yarım", a.edit().text.toString()); a.edit().append(" kaldı"); a.findViewById<android.view.View>(R.id.zemin).performClick(); assertTrue(a.isFinishing) }
+        assertEquals("yarım kaldı", ask("state").getString("draft")); assertTrue(app.db.thoughts().isEmpty())
+        box().use { c -> val a = c.setup().get(); a.edit().setText("x".repeat(MAX_TEXT + 1)); a.findViewById<android.view.View>(R.id.gonder).performClick(); assertFalse(a.isFinishing); assertTrue(app.db.thoughts().isEmpty())
+            a.findViewById<android.view.View>(R.id.ac).performClick(); val i = shadowOf(a).nextStartedActivity; assertEquals(MainActivity::class.java.name, i.component!!.className); assertEquals("yaz", i.getStringExtra("tab")) }
+    }
+
+    @Test fun boxOpensWhereWidgetIsButStaysOnScreen() {
+        fun y(top: Int) = box(top).use { c -> val a = c.setup().visible().get(); val k = a.findViewById<android.view.View>(R.id.kart); assertTrue(k.height > 0); k.translationY to (k.rootView.height - k.height) }
+        assertEquals(60f, y(60).first); val (y, max) = y(5000); assertTrue("$y $max", y > 60f && y <= max)
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun widgetCountsOpenThings() {
+        val id = app.db.addThought("a"); app.db.addThought("b"); app.db.apply(id, answer(listOf(NewJob("bir", null), NewJob("iki", null))))
+        app.db.jobDone(app.db.state(0).getJSONArray("jobs").getJSONObject(0).getLong("id"), true); app.db.deleteThought(app.db.addThought("c"), true)
+        assertEquals(listOf(1, 0, 2), app.db.counts())
+        val v = Widget.view(app, true).apply(app, android.widget.FrameLayout(app))
+        assertEquals("Yapılacaklar, 1", v.findViewById<android.view.View>(R.id.`is`).contentDescription)
+        app.draft = "gizli yazı"; assertEquals("Yarım yazın var Yazmak için dokun", Widget.view(app, false).apply(app, android.widget.FrameLayout(app)).findViewById<android.view.View>(R.id.yaz).contentDescription)
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun widgetTapsGoToTheRightPlace() {
+        val v = Widget.view(app, true).apply(app, android.widget.FrameLayout(app))
+        for ((id, tab) in listOf(R.id.yaz to null, R.id.`is` to "is", R.id.on to "on", R.id.du to "du")) {
+            v.findViewById<android.view.View>(id).performClick(); val i = shadowOf(app).nextStartedActivity
+            assertEquals((if (tab == null) WriteActivity::class.java else MainActivity::class.java).name, i.component!!.className); assertEquals(tab, i.getStringExtra("tab"))
+        }
+    }
+
+    @Test fun readsRightAwayAfterBox() { ReadJob.now(app); val j = app.getSystemService(JobScheduler::class.java).allPendingJobs.single(); assertTrue(j.isExpedited); ReadJob.cancel(app); assertEquals(1, app.getSystemService(JobScheduler::class.java).allPendingJobs.size) }
+
+    /** Gerçek çizimi app/build/gorunum içine kaydeder; widget seçicideki resim de buradan alınır. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @org.robolectric.annotation.Config(qualifiers = "w412dp-h860dp-xxhdpi")
+    @Test fun drawsWidgetAndBox() {
+        repeat(3) { app.db.addThought("d$it") }; app.db.apply(app.db.addThought("a"), answer((1..4).map { NewJob("iş $it", null) }))
+        val out = java.io.File("build/gorunum").apply { mkdirs() }
+        fun draw(v: android.view.View, name: String) { val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); java.io.File(out, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        fun widget(big: Boolean, w: Int, h: Int, name: String) {
+            val v = Widget.view(app, big).apply(app, android.widget.FrameLayout(app)); val m = android.view.View.MeasureSpec.EXACTLY
+            v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w * 3, m), android.view.View.MeasureSpec.makeMeasureSpec(h * 3, m)); v.layout(0, 0, w * 3, h * 3); draw(v, name)
+            if (big) { val n = v.findViewById<android.view.View>(R.id.is_n); val l = v.findViewById<android.view.View>(R.id.is_ad); assertEquals("ortalı", n.top.toFloat(), ((n.parent as android.view.View).height - l.bottom).toFloat(), 4f) }
+            for (id in if (big) listOf(R.id.is_n, R.id.is_ad, R.id.on_ad, R.id.du_ad, R.id.soru) else listOf(R.id.soru)) { val x = v.findViewById<android.widget.ImageView>(id); val p = x.parent as android.view.View
+                assertTrue("$name ${x.left} ${x.right}/${p.width} ${x.top} ${x.bottom}/${p.height}", x.width > 0 && x.top >= 0 && x.bottom <= p.height && x.right <= p.width); assertTrue("$name yazı küçüldü ${x.width}/${x.drawable.intrinsicWidth}", x.width >= x.drawable.intrinsicWidth * .85) }
+        }
+        widget(true, 360, 190, "buyuk"); widget(true, 300, 150, "buyuk-dar"); widget(false, 360, 76, "kucuk"); app.draft = "x"; widget(false, 250, 56, "kucuk-dar"); app.draft = "Cumaya kadar spor salonunun fiyatını sorayım"
+        box(420).use { c -> val a = c.setup().visible().get(); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); draw(a.findViewById(R.id.kart), "kutu") }
+    }
 }

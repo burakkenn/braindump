@@ -29,7 +29,8 @@ class App : Application() {
 
     /** Ekran açıkken haberleri ona iletir. */
     @Volatile var listener: ((String, JSONObject) -> Unit)? = null
-    fun tell(name: String, o: JSONObject = JSONObject()) { listener?.invoke(name, o) }
+    fun tell(name: String, o: JSONObject = JSONObject()) { if (name == "changed") Widget.refresh(this); listener?.invoke(name, o) }
+    fun refreshWidget() = Thread { Widget.refresh(this) }.start()
 
     var remind: String
         get() = prefs.getString("remind", "09:00")!!
@@ -37,6 +38,10 @@ class App : Application() {
     var backupAt: Long
         get() = prefs.getLong("backupAt", 0)
         set(v) { prefs.edit().putLong("backupAt", v).apply() }
+    /** Gönderilmemiş yazı; uygulama ve widget kutusu ortak kullanır. */
+    var draft: String
+        get() = prefs.getString("draft", "")!!
+        set(v) { prefs.edit().putString("draft", v).apply() }
     var askedNotify: Boolean
         get() = prefs.getBoolean("askedNotify", false)
         set(v) { prefs.edit().putBoolean("askedNotify", v).apply() }
@@ -67,7 +72,7 @@ class App : Application() {
 
     private fun state(): JSONObject = db.state(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         .put("signedIn", auth.signedIn).put("wasSignedIn", auth.known).put("email", auth.email).put("waiting", auth.waiting).put("busy", busy.get() > 0)
-        .put("wait", db.meta("wait") ?: "").put("about", db.about).put("remind", remind).put("backupAt", backupAt).put("draft", prefs.getString("draft", ""))
+        .put("wait", db.meta("wait") ?: "").put("about", db.about).put("remind", remind).put("backupAt", backupAt).put("draft", draft)
         .let(models::state)
 
     /** Hesapta açık modelleri tazeler; olmazsa eldeki liste kalır. */
@@ -90,7 +95,7 @@ class App : Application() {
         val id = o.optLong("id")
         when (name) {
             "state" -> return state()
-            "draft" -> prefs.edit().putString("draft", o.getString("text")).apply()
+            "draft" -> draft = o.getString("text")
             "send" -> {
                 val text = o.getString("text"); require(text.isNotBlank())
                 val new = db.addThought(text)

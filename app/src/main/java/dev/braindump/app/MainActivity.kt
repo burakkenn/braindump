@@ -69,15 +69,15 @@ class MainActivity : Activity() {
         app.opened()
     }
 
-    override fun onStop() { leftAt = SystemClock.elapsedRealtime(); app.listener = null; super.onStop() }
+    override fun onStop() { leftAt = SystemClock.elapsedRealtime(); app.listener = null; app.refreshWidget(); super.onStop() }
     override fun onDestroy() { ready = false; root.removeView(web); web.destroy(); super.onDestroy() }
 
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
-        i.getStringExtra("tab")?.let { startTab = it; openTab() }
+        i.getStringExtra("tab")?.let { startTab = it } // onResume açar; "fresh" haberi sekmeyi geri almasın
     }
 
-    private fun openTab() { val t = startTab ?: return; if (ready && t == "is") { startTab = null; js("tab", JSONObject().put("tab", t)) } }
+    private fun openTab() { val t = startTab ?: return; if (ready) { startTab = null; if (t in TABS) js("tab", JSONObject().put("tab", t).put("write", t == "yaz")) } }
     private fun js(name: String, o: JSONObject) { if (ready) web.evaluateJavascript("onNative(${JSONObject.quote(name)},$o)", null) }
     private fun toast(text: String) = app.tell("toast", JSONObject().put("text", text))
 
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
         js("login", JSONObject().put("error", r))
     }
 
-    override fun onResume() { super.onResume(); deliverLogin() }
+    override fun onResume() { super.onResume(); openTab(); deliverLogin() }
 
     @Suppress("DEPRECATION")
     private fun pick(i: Intent, code: Int) = runOnUiThread {
@@ -180,6 +180,7 @@ class MainActivity : Activity() {
     companion object {
         private const val HOME = "https://braindump.invalid" // hiç var olmayan bir adres; her istek yukarıda karşılanır
         private val TYPES = mapOf("index.html" to "text/html", "app.css" to "text/css", "app.js" to "text/javascript", "outfit.ttf" to "font/ttf")
+        private val TABS = setOf("yaz", "is", "on", "du")
         private const val MAX_FILE = 30 * 1024 * 1024
         private const val BACKUP = 1
         private const val RESTORE = 2

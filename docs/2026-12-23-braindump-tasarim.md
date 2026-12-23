@@ -21,7 +21,7 @@ Normal bir not uygulamasından farkı, kullanıcının kendisinin görmediği ba
 
 ## Yapmayacaklarımız
 
-Başka kullanıcılar, bilgisayar sürümü, cihazlar arası eşitleme, sesli kayıt, widget. İlk sürümde Claude ve ücretsiz modeller de çalışmaz.
+Başka kullanıcılar, bilgisayar sürümü, cihazlar arası eşitleme, sesli kayıt. İlk sürümde Claude ve ücretsiz modeller de çalışmaz.
 
 Şunlar olursa uygulama başarısız sayılır: yazılan bir düşüncenin kaybolması, açılışın yavaş ya da kalabalık olması, yapay zekânın dayanağı olmayan öneriler vermesi.
 
@@ -49,6 +49,8 @@ Uygulama kapanıp açıldığında ya da 5 dakika arka planda kaldığında ekra
 **Düşünceler.** Yeniden eskiye liste ve arama. Dokununca düşünce, bağlı olduğu eski düşünceler ve bağın nedeni görünür. Düşünce silinebilir; ondan çıkan işler kalır.
 
 **Hakkımda.** Ayarlardan açılır. Kullanıcının kendini anlattığı yazıdır (en çok 10.000 karakter), her istekle ChatGPT'ye arka plan bilgisi olarak gider ve yedeğe girer. İçinden iş ya da bağ çıkarılmaz. Önizleme: `docs/hakkimda/onizleme.png`.
+
+**Widget.** Ana ekranda "Aklında ne var?" satırı ve üç sayı durur; küçültünce yalnızca satır kalır. Satıra dokununca uygulama değil, widget'ın yerinde küçük bir yazma kutusu açılır; Gönder kaydeder ve kapatır, okuma arka planda sürer. Yarım yazı uygulamayla ortaktır. Sayılar kendi sekmesini açar. Düşüncelerin yazısı ana ekranda görünmez. Önizleme: `docs/model-widget/`.
 
 **Model.** Ayarlardan açılır. Hesapta açık her model ailesinin en yenisi ve düşünme seviyesi (Düşük, Orta, Yüksek) seçilir. Başlangıç: en yeni Sol, Orta. Hesap seviyeyi kabul etmezse seviye gönderilmez ve ekran bunu söyler. Önizleme: `docs/model-widget/model.png`.
 

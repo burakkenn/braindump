@@ -133,6 +133,9 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
         update("suggestions", values("state" to state, "job_id" to new), "id=?", arrayOf("$id"))
     }
 
+    /** Widget'taki sayılar: açık iş, öneri, düşünce. */
+    fun counts(): List<Int> = listOf("jobs WHERE done IS NULL AND deleted IS NULL", "suggestions WHERE state='open'", "thoughts WHERE deleted IS NULL").map { q -> rows("SELECT COUNT(*) FROM $q") { it.getInt(0) }.first() }
+
     // İşler
     fun openJobs(): List<String> = rows("SELECT text FROM jobs WHERE done IS NULL AND deleted IS NULL ORDER BY id") { it.getString(0) }
     fun jobsDue(day: String): List<String> = rows("SELECT text FROM jobs WHERE done IS NULL AND deleted IS NULL AND due=? ORDER BY id", day) { it.getString(0) }

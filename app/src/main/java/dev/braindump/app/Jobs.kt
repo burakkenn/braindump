@@ -26,7 +26,7 @@ private fun opener(c: Context, tab: String?) = PendingIntent.getActivity(c, if (
 /** Uygulama kapalıyken, internet gelince bekleyen düşünceleri okutur. */
 class ReadJob : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
-        (application as App).read { r -> jobFinished(p, r == null || r == Outcome.OFFLINE || r == Outcome.QUOTA) }
+        (application as App).read { r -> jobFinished(p, p.jobId == ID && (r == null || r == Outcome.OFFLINE || r == Outcome.QUOTA)) }
         return true
     }
 
@@ -34,11 +34,14 @@ class ReadJob : JobService() {
 
     companion object {
         private const val ID = 1
+        private const val NOW = 2
         private fun jobs(c: Context) = c.getSystemService(JobScheduler::class.java)
         fun schedule(c: Context) {
             jobs(c).schedule(JobInfo.Builder(ID, ComponentName(c, ReadJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setMinimumLatency(60_000).setBackoffCriteria(10 * 60_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL).setPersisted(true).build())
         }
+        /** Widget'tan yazılınca uygulama ekranda değildir; Android okuma bitmeden dondurmasın diye hemen başlayan iş. Yarım kalırsa yukarıdaki sürdürür. */
+        fun now(c: Context) { jobs(c).schedule(JobInfo.Builder(NOW, ComponentName(c, ReadJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setExpedited(true).build()) }
         fun cancel(c: Context) = jobs(c).cancel(ID)
     }
 }
