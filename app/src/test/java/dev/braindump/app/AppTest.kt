@@ -45,7 +45,8 @@ class AppTest {
         assertTrue(runCatching { ask("send", "text" to " ") }.isFailure); assertNull(app.handle("yok", JSONObject()))
     }
 
-    @Test fun readJobNeedsNetwork() { ReadJob.schedule(app); assertEquals(1, app.getSystemService(JobScheduler::class.java).allPendingJobs.size); ReadJob.cancel(app); assertEquals(0, app.getSystemService(JobScheduler::class.java).allPendingJobs.size) }
+    private val jobs get() = app.getSystemService(JobScheduler::class.java).allPendingJobs.map { it.id }
+    @Test fun readJobNeedsNetwork() { ReadJob.schedule(app); assertTrue(1 in jobs); ReadJob.cancel(app); assertFalse(1 in jobs); assertTrue(UpdateJob.ID in jobs) }
 
     @Test fun jobEditKeepsOnlyRealDates() {
         app.db.apply(app.db.addThought("a"), answer(listOf(NewJob("iş", null)))); val id = ask("state").getJSONArray("jobs").getJSONObject(0).getLong("id")
@@ -123,7 +124,7 @@ class AppTest {
         }
     }
 
-    @Test fun readsRightAwayAfterBox() { ReadJob.now(app); val j = app.getSystemService(JobScheduler::class.java).allPendingJobs.single(); assertTrue(j.isExpedited); ReadJob.cancel(app); assertEquals(1, app.getSystemService(JobScheduler::class.java).allPendingJobs.size) }
+    @Test fun readsRightAwayAfterBox() { ReadJob.now(app); val j = app.getSystemService(JobScheduler::class.java).allPendingJobs.single { it.id != UpdateJob.ID }; assertTrue(j.isExpedited); ReadJob.cancel(app); assertTrue(j.id in jobs) }
 
     /** Gerçek çizimi app/build/gorunum içine kaydeder; widget seçicideki resim de buradan alınır. */
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @org.robolectric.annotation.Config(qualifiers = "w412dp-h860dp-xxhdpi")

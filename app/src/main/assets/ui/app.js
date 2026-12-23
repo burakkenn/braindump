@@ -149,7 +149,7 @@ function button() {
 function load() {
   S = call('state'); $('note').hidden = S.signedIn; $('note').querySelector('b').textContent = S.wasSignedIn ? 'ChatGPT’ye yeniden bağlan' : 'ChatGPT’ye bağlan';
   const old = 30 * 864e5, first = S.thoughts.length ? S.thoughts[S.thoughts.length - 1].at : Date.now();
-  $('gear').classList.toggle('due', Date.now() - (S.backupAt || first) > old);
+  $('gear').classList.toggle('due', !!S.update || Date.now() - (S.backupAt || first) > old);
   if (!cur && $('tx').value !== S.draft) { $('tx').value = S.draft; size() } // widget kutusunda yazılan buraya da gelir
   lists(); answer();
   if (dlg === 'th' && sheet(dlgId) !== seen) keep($('dg'), () => thought(dlgId));
@@ -161,12 +161,16 @@ function toast(s, undo) {
   if (undo) b.lastChild.onclick = () => { undo(); load(); b.classList.remove('on') };
   tt = setTimeout(() => b.classList.remove('on'), undo ? 5000 : 3200);
 }
+/** Kaydedilmemiş yazı varken güncelleme uygulamayı kapatmasın. */
+let dirty = false; const unsaved = v => { if (v !== dirty) { dirty = v; call('dirty', { on: v }) } };
+$('dg').addEventListener('input', e => { if (!('ry' in e.target.dataset)) unsaved(true) });
 function open(kind, html, shut = 'Kapat') {
+  unsaved(false);
   const was0 = dlg; dlg = kind; $('dg').innerHTML = `<div tabindex="-1" autofocus>${html}</div><button class="shut${kind === 'job' || kind === 'hak' ? ' lt' : ''}" data-shut>${shut}</button>`;
   if (!$('dg').open) $('dg').showModal();
   if (kind !== was0) $('dg').scrollTop = 0;
 }
-$('dg').addEventListener('close', () => dlg = '');
+$('dg').addEventListener('close', () => { dlg = ''; unsaved(false) });
 let seen = ''; // açık pencerede gösterilen konuşmanın hâli
 const sheet = id => [S.busy, S.wait, ...talk(id).map(m => m.id + m.state), S.thoughts.find(t => t.id === id)?.state].join();
 function thought(id) {
@@ -215,7 +219,9 @@ function settings() {
     `<h2>Hakkımda</h2><button class="lk go2" data-about><span>ChatGPT seni buradan tanır<small>${S.about ? 'Yazılı, dokunup düzenleyebilirsin' : 'Henüz boş'}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` +
     `<h2>ChatGPT hesabı</h2>${acc}${loginError ? `<p class="err" role="alert">${esc(loginError)}</p>` : ''}` +
     `<h2>Sabah hatırlatması</h2><p class="hint">Tarihi gelen işleri o sabah bildirir.</p><div class="row"><input class="fld" id="rt" type="time" aria-label="Hatırlatma saati" value="${S.remind || '09:00'}" ${S.remind ? '' : 'disabled'}><button class="pl" data-remind>${S.remind ? 'Kapat' : 'Aç'}</button></div>` +
-    `<h2>Yedek</h2><p>${S.backupAt ? 'Son yedek: ' + esc(when(S.backupAt)) : 'Henüz yedek almadın.'}</p><p class="hint">Dosya şifresizdir, güvendiğin bir yere kaydet.</p><div class="ac"><button class="lt" data-backup>Yedek al</button><button class="lt" data-restore>Yedeği yükle</button></div>`);
+    `<h2>Yedek</h2><p>${S.backupAt ? 'Son yedek: ' + esc(when(S.backupAt)) : 'Henüz yedek almadın.'}</p><p class="hint">Dosya şifresizdir, güvendiğin bir yere kaydet.</p><div class="ac"><button class="lt" data-backup>Yedek al</button><button class="lt" data-restore>Yedeği yükle</button></div>` +
+    `<h2>Uygulama sürümü</h2>` + (S.update ? `<p>${esc(S.update)} hazır, sende ${esc(S.version)} var</p><p class="hint">Düşüncelerin ve girişin yerinde kalır.</p><div class="ac"><button data-update ${S.updating ? 'disabled' : ''}>${S.updating ? 'Güncelleniyor…' : 'Güncelle'}</button></div>${S.updateError ? `<p class="err" role="alert">${esc(S.updateError)}</p>` : ''}`
+      : `<p>${esc(S.version)}${S.latest ? ', en yenisi' : ''}</p><p class="hint">Yeni sürüm çıkınca kendiliğinden kurulur.</p>`));
 }
 
 const ASK = `Hafızandaki bilgilere ve ulaşabildiğin eski sohbetlerimize bakarak beni anlatan bir özet yaz. Bunu, beni hiç tanımayan başka bir yapay zekâya vereceğim.
@@ -235,7 +241,7 @@ document.addEventListener('input', e => {
 });
 $('q').oninput = () => { limit = 200; find() };
 $('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur() };
-$('gear').onclick = () => { loginError = ''; settings(); if (S.signedIn) call('models') };
+$('gear').onclick = () => { loginError = ''; settings(); if (S.signedIn) call('models'); call('updateCheck') };
 $('dg').onclick = e => { if (e.target === $('dg') && !(dlg === 'hak' && $('ab').value !== (S.about || ''))) $('dg').close() };
 $('dg').addEventListener('change', e => { if (e.target.id === 'rt' && e.target.value) { call('remind', { time: e.target.value }); load(); settings() } });
 function login() { loginError = ''; try { call('login') } catch (e) { loginError = 'Giriş başlatılamadı, yeniden dene.' } load(); settings() }
@@ -274,6 +280,7 @@ document.addEventListener('click', e => {
   else if ('logout' in d) { call('logout'); load(); settings() }
   else if ('remind' in d) { if (!S.remind) call('notify'); call('remind', { time: S.remind ? '' : '09:00' }); load(); settings() }
   else if ('backup' in d) call('backup');
+  else if ('update' in d) call('update');
   else if ('restore' in d) call('restore');
   else if (d.add || d.no) {
     const c = b.closest('.sg'), i = +(d.add || d.no); if (c.dataset.out) return; c.dataset.out = 1;
@@ -286,7 +293,7 @@ document.addEventListener('click', e => {
 window.onNative = (n, o) => {
   if (n === 'changed') load();
   else if (n === 'login') { load(); loginError = o.error || ''; if (loginError) settings(); else { if (dlg === 'set') $('dg').close(); toast('ChatGPT’ye bağlandın') } }
-  else if (n === 'models') { load(); if (dlg === 'model') model(); else if (dlg === 'set' && !$('dg').querySelector('input:focus')) settings() }
+  else if (n === 'models' || n === 'update') { load(); if (dlg === 'model') model(); else if (dlg === 'set' && !dirty && !$('dg').querySelector('input:focus')) settings() }
   else if (n === 'search') { if (found && found.q === o.q) { found = o; find() } }
   else if (n === 'toast') { load(); if (dlg === 'set') settings(); $('dg').open && $('dg').close(); toast(o.text) }
   else if (n === 'fresh') { if (document.activeElement?.dataset?.ry && document.activeElement.value.trim()) return; if ($('dg').open && dlg !== 'set' && dlg !== 'hak' && dlg !== 'model') $('dg').close(); load(); blank(); show('yaz', 1) }

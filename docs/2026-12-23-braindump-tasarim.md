@@ -56,6 +56,8 @@ Uygulama kapanıp açıldığında ya da 5 dakika arka planda kaldığında ekra
 
 **Haftalık özet.** Pazartesi sabahı, geçen hafta (pazartesi-pazar) en az 5 düşünce yazıldıysa Öneriler'in üstünde bir kart çıkar ve bir hafta durur. Konu sayıları gerçek düşüncelerden hesaplanır; ertelenen iş en az bir haftadır listede olan açık işlerden seçilir. Üçünün önizlemesi: `docs/uc-ozellik/`.
 
+**Güncelleme.** Uygulama günde iki kez ve açılınca depodaki en yeni sürüme bakar (istekte kişisel bilgi yoktur). Uygulama kullanılmıyorken ve kaydedilmemiş yazı yokken sormadan bir kez kurmayı dener; Android onay isterse Ayarlar'ın altında "Güncelle" düğmesi ve ayarlar düğmesinde işaret durur. İlk seferde Android'in "bu kaynağa izin ver" onayı gerekir. Önizleme: `docs/guncelleme/onizleme.png`.
+
 **Widget.** Ana ekranda "Aklında ne var?" satırı ve üç sayı durur; küçültünce yalnızca satır kalır. Satıra dokununca uygulama değil, widget'ın yerinde küçük bir yazma kutusu açılır; Gönder kaydeder ve kapatır, okuma arka planda sürer. Yarım yazı uygulamayla ortaktır. Sayılar kendi sekmesini açar. Düşüncelerin yazısı ana ekranda görünmez. Önizleme: `docs/model-widget/`.
 
 **Model.** Ayarlardan açılır. Hesapta açık her model ailesinin en yenisi ve düşünme seviyesi (Düşük, Orta, Yüksek) seçilir. Başlangıç: en yeni Sol, Orta. Hesap seviyeyi kabul etmezse seviye gönderilmez ve ekran bunu söyler. Önizleme: `docs/model-widget/model.png`.

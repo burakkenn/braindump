@@ -6,7 +6,7 @@ const UI = path.join(__dirname, '../app/src/main/assets/ui'), OUT = path.join(__
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', ttf: 'font/ttf' };
 
 function fake() {
-  const D = window.D = { thoughts: [], jobs: [], links: [], suggestions: [], signedIn: true, wasSignedIn: true, email: 'ornek@example.com', waiting: false, busy: false, wait: '', remind: '09:00', backupAt: 0, draft: '', models: [], model: '', effort: '', effortOff: false, talk: [], half: {}, week: null, calls: [], n: 100 };
+  const D = window.D = { thoughts: [], jobs: [], links: [], suggestions: [], signedIn: true, wasSignedIn: true, email: 'ornek@example.com', waiting: false, busy: false, wait: '', remind: '09:00', backupAt: 0, draft: '', models: [], model: '', effort: '', effortOff: false, talk: [], half: {}, week: null, version: '1.4', latest: true, update: '', updating: false, updateError: '', calls: [], n: 100 };
   const by = (l, id) => D[l].find(x => x.id === id), gone = {};
   const del = (l, o) => { if (o.deleted) { gone[o.id] = by(l, o.id); D[l] = D[l].filter(x => x.id !== o.id) } else D[l].unshift(gone[o.id]) };
   const F = {
@@ -126,11 +126,13 @@ async function run(b, w, h) {
   await p.locator('[data-model="gpt-6.3-astra"]').tap(); ok((await last('model')).id === 'gpt-6.3-astra' && await p.locator('[data-level]').count() === 2, 'model seçilmedi'); await p.evaluate(() => { D.effortOff = true }); await tell('models'); await see('dialog', 'kabul etmedi', 'reddedilen seviye'); await fits('model uyarı');
   await p.evaluate(() => { D.effortOff = false }); await tell('models'); await p.locator('.shut').tap(); await see('dialog', 'Astra 6.3', 'ayarlarda model'); await see('dialog', 'Orta düşünme', 'ayarlarda seviye'); await fits('ayarlar model');
   await see('dialog', 'Henüz boş', 'hakkımda'); await p.locator('[data-about]').tap(); await p.waitForTimeout(100); await fits('hakkımda'); await shot('k-hakkimda'); ok(await p.evaluate(() => document.activeElement.id) !== 'ab', 'hakkımda klavyeyi açıyor');
-  await p.locator('[data-ask]').tap(); ok((await last('copy')).text.startsWith('Hafızandaki'), 'soru kopyalanmadı'); await p.locator('#ab').fill('Ben <i>öğrenciyim</i>');
+  await p.locator('[data-ask]').tap(); ok((await last('copy')).text.startsWith('Hafızandaki'), 'soru kopyalanmadı'); await p.locator('#ab').fill('Ben <i>öğrenciyim</i>'); ok((await last('dirty')).on === true, 'yarım yazı bildirilmedi');
   await p.evaluate(() => $('dg').dispatchEvent(new MouseEvent('click', { bubbles: true }))); ok(await p.locator('#ab').isVisible(), 'dışarı dokununca yazı gitti'); await tell('fresh'); ok(await p.locator('#ab').inputValue() === 'Ben <i>öğrenciyim</i>', '5 dakika sonra yazı gitti');
   await p.locator('[data-asave]').tap(); ok((await last('about')).text === 'Ben <i>öğrenciyim</i>', 'hakkımda kaydedilmedi'); await see('dialog', 'Yazılı', 'hakkımda durumu'); await p.locator('[data-about]').tap(); ok(await p.locator('#ab').inputValue() === 'Ben <i>öğrenciyim</i>', 'hakkımda geri gelmedi');
   await p.locator('#ab').fill('x'.repeat(10001)); await p.locator('[data-asave]').tap(); await see('dialog', 'çok uzun', 'uzun yazı'); await p.locator('.shut').tap(); await p.locator('#gear').tap();
   await p.locator('#rt').fill('08:30'); await p.locator('#rt').dispatchEvent('change'); ok((await last('remind')).time === '08:30', 'saat'); await p.locator('[data-remind]').tap(); ok((await last('remind')).time === '', 'hatırlatma kapanmadı'); await p.locator('[data-backup]').tap(); ok(!!(await last('backup')), 'yedek');
+  await see('dialog', '1.4, en yenisi', 'sürüm'); ok((await last('dirty')).on === false, 'yarım yazı kaldı'); ok(!!(await last('updateCheck')), 'yeni sürüme bakılmadı'); await p.evaluate(() => { D.update = '1.5' }); await tell('update'); await see('dialog', '1.5 hazır, sende 1.4 var', 'yeni sürüm'); ok(await p.locator('#gear.due').count() === 1, 'güncelleme işareti');
+  await p.locator('[data-update]').tap(); ok(!!(await last('update')), 'güncelle'); await p.evaluate(() => { D.updating = true }); await tell('update'); ok(!(await p.locator('[data-update]').isEnabled()), 'güncellenirken düğme açık'); await p.evaluate(() => { D.updating = false; D.updateError = 'İndiremedim. İnternetine bakıp yeniden dene.' }); await tell('update'); await see('dialog', 'İndiremedim', 'güncelleme hatası'); await p.evaluate(() => { $('dg').scrollTop = 1e5 }); await fits('güncelleme'); await shot('r-guncelleme');
   ok(await p.evaluate(() => onBack()) === true && !(await p.locator('dialog').isVisible()), 'geri tuşu pencereyi kapatmadı');
 
   // Parmakla kaydırma

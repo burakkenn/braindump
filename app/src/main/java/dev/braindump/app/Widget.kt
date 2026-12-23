@@ -94,6 +94,7 @@ open class WriteActivity : Activity() {
         text.typeface = outfit(this, 500); go.typeface = outfit(this, 600); open.typeface = outfit(this, 400); open.paint.isUnderlineText = true
 
         quote = shared()
+        if (quote != null) app.shares++
         quote?.let { (title, rest) ->
             findViewById<View>(R.id.alinti).visibility = View.VISIBLE
             findViewById<TextView>(R.id.alinti_ust).apply { this.text = title.ifEmpty { rest }; typeface = outfit(context, 600) }
@@ -142,6 +143,8 @@ open class WriteActivity : Activity() {
     }
 
     private fun say(s: String) = Toast.makeText(applicationContext, s, Toast.LENGTH_SHORT).show()
+
+    override fun onDestroy() { if (quote != null) app.shares--; super.onDestroy() }
 
     /** Başka yere geçilince kutu kapanır; yarım yazı durur. */
     override fun onStop() { super.onStop(); app.refreshWidget(); if (!isChangingConfigurations && quote == null) finish() }

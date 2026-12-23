@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Uygulamanın kendini güncellemesi -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <application
         android:name=".App"
         android:label="BrainDump"
@@ -67,6 +71,9 @@
 
         <service android:name=".LoginService" android:exported="false" android:foregroundServiceType="shortService" />
         <service android:name=".ReadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service android:name=".UpdateJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <receiver android:name=".ReminderReceiver" android:exported="false">
             <intent-filter>

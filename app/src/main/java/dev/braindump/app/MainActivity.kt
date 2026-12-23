@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.WindowInsets
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -70,7 +71,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() { leftAt = SystemClock.elapsedRealtime(); app.listener = null; app.refreshWidget(); super.onStop() }
-    override fun onDestroy() { ready = false; root.removeView(web); web.destroy(); super.onDestroy() }
+    override fun onDestroy() { ready = false; app.dirty = false; root.removeView(web); web.destroy(); super.onDestroy() }
 
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
@@ -116,10 +117,18 @@ class MainActivity : Activity() {
             "logout" -> Thread { val ok = runCatching { app.auth.logout() }.isSuccess; app.tell("changed"); toast(if (ok) "Bağlantı kesildi" else "Bağlantı tam kesilemedi, yeniden dene") }.start()
             "backup" -> pick(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, "braindump-yedek-${LocalDate.now()}.json"), BACKUP)
             "restore" -> pick(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), RESTORE)
+            "update" -> runOnUiThread { update() }
             "notify" -> runOnUiThread { askNotify(true) }
             else -> throw IllegalArgumentException(name)
         }
         return JSONObject()
+    }
+
+    /** İlk seferde Android "bu kaynağa izin ver" ekranını ister; dönünce kurulum kendiliğinden sürer. */
+    private fun update() {
+        if (app.updater.allowed) { app.updater.asked = false; Thread { app.updater.install(true) }.start(); return }
+        app.updater.asked = true
+        try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } catch (e: Exception) { app.updater.asked = false; toast("İzin ekranı açılamadı") }
     }
 
     private fun login() {
@@ -148,7 +157,7 @@ class MainActivity : Activity() {
         js("login", JSONObject().put("error", r))
     }
 
-    override fun onResume() { super.onResume(); openTab(); deliverLogin() }
+    override fun onResume() { super.onResume(); openTab(); deliverLogin(); if (app.updater.asked) { if (app.updater.allowed) update() else app.updater.asked = false } }
 
     @Suppress("DEPRECATION")
     private fun pick(i: Intent, code: Int) = runOnUiThread {

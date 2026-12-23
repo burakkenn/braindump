@@ -1,9 +1,11 @@
 package dev.braindump.app
 
+import android.app.Activity
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Bundle
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
@@ -17,6 +19,7 @@ class App : Application() {
     private val models by lazy { Models(db::meta, db::meta) }
     private val ai: Ai by lazy { ChatGpt(auth, RealHttp, models) }
     val organizer by lazy { Organizer(db, ai, changed = { tell("changed") }) }
+    val updater by lazy { Updater(this) }
     private val prefs by lazy { getSharedPreferences("ayar", Context.MODE_PRIVATE) }
     private val reader = Executors.newSingleThreadExecutor()
     private val busy = AtomicInteger()
@@ -49,7 +52,30 @@ class App : Application() {
         get() = prefs.getBoolean("askedNotify", false)
         set(v) { prefs.edit().putBoolean("askedNotify", v).apply() }
 
-    override fun onCreate() { super.onCreate(); Reminder.arm(this) }
+    @Volatile private var visible = 0
+    /** Bir ekranı açık mı, okuma ya da giriş sürüyor mu? O sırada güncelleme kurulmaz. */
+    val inUse get() = visible > 0 || busy.get() > 0 || auth.waiting || unsaved
+
+    /** Uygulama kapanırsa kaybolacak yazı: kaydedilmemiş pencere ya da açık paylaşım kutusu. Taslak ve karşılık zaten kayıtlıdır. */
+    val unsaved get() = dirty || shares > 0
+    @Volatile var dirty = false
+    @Volatile var shares = 0
+
+    override fun onCreate() {
+        super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(a: Activity) { visible++ }
+            override fun onActivityStopped(a: Activity) { visible-- }
+            override fun onActivityCreated(a: Activity, b: Bundle?) {}
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {}
+        })
+        Reminder.arm(this); UpdateJob.arm(this)
+    }
+
+    fun checkUpdate(gap: Long) = Thread { runCatching { updater.check(gap); if (updater.canAuto) UpdateJob.soon(this) } }.start()
 
     /** Bekleyenleri okutur. Uygulama kapanırsa ya da internet yoksa işi ReadJob sürdürür. */
     fun read(review: Boolean = false, done: (Outcome?) -> Unit = {}) {
@@ -69,6 +95,7 @@ class App : Application() {
     /** Ekran öne gelince. */
     fun opened() {
         runCatching { db.purge() }
+        checkUpdate(6 * 60 * 60_000)
         if (!auth.signedIn) return
         if (db.waiting()) ReadJob.schedule(this)
         read(review = true, done = ::settle)
@@ -77,7 +104,7 @@ class App : Application() {
     private fun state(): JSONObject = db.state(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         .put("signedIn", auth.signedIn).put("wasSignedIn", auth.known).put("email", auth.email).put("waiting", auth.waiting).put("busy", busy.get() > 0)
         .put("wait", db.meta("wait") ?: "").put("about", db.about).put("remind", remind).put("backupAt", backupAt).put("draft", draft).put("half", halves).put("week", organizer.currentWeek() ?: JSONObject.NULL)
-        .let(models::state)
+        .let(models::state).let(updater::state)
 
     /** Hesapta açık modelleri tazeler; olmazsa eldeki liste kalır. */
     private fun refreshModels() = Thread { runCatching { models.save(RealHttp.models(auth.access())) }.onSuccess { tell("models") } }.start()
@@ -117,6 +144,8 @@ class App : Application() {
             "reply" -> { val text = o.getString("text"); val new = db.addReply(id, text); half(id, ""); runCatching { readSoon() }; return JSONObject().put("id", new) }
             "half" -> half(id, o.getString("text"))
             "replyRetry" -> { db.setReplyState(id, "pending"); readSoon() }
+            "dirty" -> dirty = o.getBoolean("on")
+            "updateCheck" -> checkUpdate(60_000)
             "about" -> db.about = o.getString("text")
             "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("BrainDump", o.getString("text")))
             "seen" -> { db.seen(); db.meta("weekSeen", "1") }
