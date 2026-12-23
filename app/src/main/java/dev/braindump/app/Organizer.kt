@@ -1,7 +1,10 @@
 package dev.braindump.app
 
 import org.json.JSONException
+import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 
 enum class Outcome { DONE, OFFLINE, QUOTA, LOGIN }
 
@@ -23,6 +26,16 @@ class Organizer(private val db: Db, private val ai: Ai, private val today: () ->
                     val a = ask(Prompt.organize(t, old, db.openJobs(), db.suggestions("open"), db.suggestions("rejected"), day, db.about)) { Prompt.parse(it, old.map(Thought::id).toSet(), day, t.id) }
                     db.apply(t.id, a)
                 } catch (e: JSONException) { db.setState(t.id, "failed") } catch (e: AiProblem.Broken) { db.setState(t.id, "failed") }
+                changed()
+            }
+            while (true) {
+                val p = db.pendingReplies().firstOrNull() ?: break
+                val all = db.thoughts(); val t = all.firstOrNull { it.id == p.thought } ?: continue // tam o anda silindiyse
+                val old = Prompt.context(all.filter { it.id != t.id }, t.text + " " + p.me); val jobs = db.openJobsOf(t.id)
+                try {
+                    val a = ask(Prompt.reply(p, t, db.replyOf(t.id).orEmpty(), db.talk(t.id, p.id), jobs, old, db.about)) { Prompt.parseReply(it, jobs, Prompt.dayOf(p.at)) }
+                    db.applyReply(p, a, jobs)
+                } catch (e: JSONException) { db.setReplyState(p.id, "failed") } catch (e: AiProblem.Broken) { db.setReplyState(p.id, "failed") }
                 changed()
             }
         }
@@ -49,6 +62,25 @@ class Organizer(private val db: Db, private val ai: Ai, private val today: () ->
             changed()
         }
     }
+
+    /** Biten haftanın özeti: haftada bir kez, o hafta en az 5 düşünce yazıldıysa. */
+    @Synchronized fun week() {
+        val monday = today().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        if (db.meta("weekDone") == monday.toString() || db.meta("weekTry") == today().toString()) return
+        val mine = db.thoughts().filter { Prompt.dayOf(it.at) >= monday.minusDays(7) && Prompt.dayOf(it.at) < monday }
+        if (mine.size < 5) return
+        val sent = Prompt.context(mine, ""); val jobs = db.openJobsOf(null)
+        guard {
+            try {
+                val w = ask(Prompt.week(sent, jobs, today(), db.about)) { Prompt.parseWeek(it, mine.map(Thought::id).toSet(), jobs, monday) }
+                db.meta("week", w.toString()); db.meta("weekSeen", null); db.meta("weekDone", monday.toString())
+            } catch (e: JSONException) { db.meta("weekTry", today().toString()) } catch (e: AiProblem.Broken) { db.meta("weekTry", today().toString()) } // yarın yeniden denenir
+            changed()
+        }
+    }
+
+    /** Ekranda durduğu süre bir hafta; sonraki pazartesi kalkar. */
+    fun currentWeek(): JSONObject? = db.meta("week")?.let(::JSONObject)?.takeIf { it.getString("to") == today().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusDays(1).toString() }?.put("seen", db.meta("weekSeen") != null)
 
     /** Anlamına göre arar. AiProblem fırlatabilir. */
     fun search(q: String): List<Long> {

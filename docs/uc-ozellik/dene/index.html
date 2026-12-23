@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>BrainDump üç yeni özellik</title>
+<meta name="claude:search" content="Bir düşünce defteri uygulamasının üç yeni özelliğinin dokunulabilir denemesi: yapay zekâya karşılık yazma, başka uygulamadan paylaşma ve haftalık özet. Koyu petrol yeşili ve turuncu telefon ekranı.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div id="bar"><div id="pick"><button data-k="a">Karşılık ver</button><button data-k="b">Paylaş</button><button data-k="c">Haftalık özet</button></div><p id="say" role="status"></p></div>
+<div id="app"><div id="stage" style="--x:0;--p:0"><div id="bg"></div>
+<main>
+<section id="yaz"><div class="card"><div class="top"><p class="sub" id="hi"></p><button id="gear" aria-label="Ayarlar"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div>
+<form id="w"><textarea id="tx" aria-label="Aklındakini yaz" placeholder="Aklında ne var?"></textarea>
+<button type="button" id="note" data-login hidden><span><b>ChatGPT'ye bağlan</b><small>Yazdıkların kaydedilir, bağlanınca okunur.</small></span></button>
+<div class="foot"><button class="go" id="go" disabled>Gönder<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></form><div id="r" hidden></div></div><div id="tiles"></div></section>
+<section id="is"></section><section id="on"></section>
+<section id="du"><h1>Düşünceler</h1><input id="q" type="text" enterkeyhint="search" autocomplete="off" aria-label="Düşüncelerde ara" placeholder="Ara"><div id="tl"></div></section>
+</main><nav id="nav" aria-label="Sekmeler"></nav><div id="toast" role="status"></div><dialog id="dg"></dialog></div>
+<div id="sh" hidden><div class="hd"><span>ornek.com (temsilî)</span><button id="share">Paylaş</button></div><article><h1>Sabah sporu yapanlar güne nasıl başlıyor?</h1><p>Sabah erken saatte yapılan kısa bir egzersiz, günün geri kalanında daha dinç hissettirebilir.</p><p>Burası, internette okuduğun herhangi bir yazı olabilir.</p><button class="more" id="see" style="background:#0b2a33;color:#fff" hidden>BrainDump’ta gör</button></article>
+<div class="dk" id="dk"></div><div id="ss"><p>Şununla paylaş</p><div><button class="bd" id="bd"><i class="yeni"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></i>BrainDump</button><button disabled><i></i>Mesaj</button><button disabled><i></i>E-posta</button><button disabled><i></i>Notlar</button></div></div>
+<div id="sb"><div class="q"><b>Sabah sporu yapanlar güne nasıl başlıyor?</b><small>ornek.com/sabah-sporu</small></div><textarea id="sn" aria-label="Not" placeholder="Not ekle (istersen)"></textarea><div class="f"><button class="x" id="sx">Vazgeç</button><button class="go" id="sg">Gönder</button></div></div>
+<div id="sk"><span>Kaydettim, ChatGPT okuyacak</span></div></div></div>
+<script src="fake.js"></script>
+<script src="app.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

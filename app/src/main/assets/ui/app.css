@@ -93,4 +93,12 @@ dialog .ac .lt{background:var(--sf)!important;color:var(--ink)!important}.hint{c
 #on h1{scroll-snap-align:start;scroll-margin-top:22px}
 .shut.lt{background:none!important;color:var(--ink)!important;margin-top:8px}
 .lk.go2{border:0;align-items:center}#ab{line-height:1.45;margin-top:14px}
+/* karşılık */
+#r .foot.rp{gap:8px;align-items:flex-end}.rp textarea,.rq textarea{flex:1;min-height:54px;max-height:120px;border:0;border-radius:27px;background:var(--sf);padding:15px 18px;resize:none;line-height:24px;font-size:17px;field-sizing:content;scrollbar-width:none}.rp textarea::placeholder,.rq textarea::placeholder{color:var(--sub);opacity:1}.rp .go,.rq .go{flex:none;padding:0 20px}
+.me{align-self:flex-end;max-width:86%;margin:16px 0 14px auto;padding:11px 16px;border-radius:22px 22px 6px 22px;background:#ffffff24;white-space:pre-wrap;overflow-wrap:anywhere;width:fit-content}.old{font-size:18px;line-height:1.35;color:var(--sub);overflow-wrap:anywhere}.rq{display:flex;gap:8px;align-items:flex-end;margin-top:16px}
+dialog .rq .go{background:var(--ink);color:var(--bg)}dialog .rq .go:disabled{opacity:.4}
+#r .scr{-webkit-mask-image:linear-gradient(#0000,#000 14px calc(100% - 22px),#0000);mask-image:linear-gradient(#0000,#000 14px calc(100% - 22px),#0000);padding-block:4px 22px}
+/* haftalık özet */
+.wk{display:flex;width:100%;align-items:center;gap:14px;padding:18px 20px;margin-top:12px;border-radius:26px;background:var(--g);border:1px solid #ffffff2b;box-shadow:inset 0 1px 0 #ffffff2e;min-height:76px}.wk span{flex:1}.wk b{display:block;font-size:19px;font-weight:600}.wk small{display:block;font-size:15px;color:var(--sub)}.wk svg{color:#ffb097}.wk~.sg{min-height:0}
+.top3{margin-top:8px}.top3 div{padding:12px 0;border-top:1px solid var(--ln)}.top3 b{display:flex;justify-content:space-between;gap:10px;font-weight:600;overflow-wrap:anywhere}.top3 b em{font-style:normal;font-weight:400;font-size:15px;color:var(--sub);flex:none}.top3 i{display:block;height:6px;border-radius:3px;background:#a9e0cb;margin-top:8px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:28px;background:var(--sf);margin-top:10px}.seg button{min-height:48px;border-radius:24px;text-align:center;font-weight:600}.seg [aria-checked=true]{background:var(--ink);color:var(--bg)}

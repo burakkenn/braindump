@@ -77,6 +77,7 @@ class ReminderReceiver : BroadcastReceiver() {
         Reminder.arm(app)
         if (i.action != Reminder.ACTION) return
         val r = goAsync() // kayıtlar meşgulse ana iş parçacığı beklemesin
+        if (LocalDate.now().dayOfWeek == java.time.DayOfWeek.MONDAY && app.auth.signedIn) runCatching { ReadJob.now(app) } // haftalık özet uygulama açılmadan hazır olsun
         Thread { try { Reminder.show(app) } finally { r?.finish() } }.start()
     }
 }

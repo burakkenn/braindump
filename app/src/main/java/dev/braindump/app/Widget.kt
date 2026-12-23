@@ -77,9 +77,13 @@ class Widget : AppWidgetProvider() {
 }
 
 /** Widget'a dokununca ana ekranın üstünde açılan küçük yazma kutusu. */
-class WriteActivity : Activity() {
+open class WriteActivity : Activity() {
     private val app get() = application as App
     private lateinit var text: EditText
+
+    /** Paylaşılan yazı; widget'tan açılınca null. */
+    protected open fun shared(): Pair<String, String>? = null
+    private var quote: Pair<String, String>? = null
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -89,12 +93,21 @@ class WriteActivity : Activity() {
         text = findViewById(R.id.yazi)
         text.typeface = outfit(this, 500); go.typeface = outfit(this, 600); open.typeface = outfit(this, 400); open.paint.isUnderlineText = true
 
-        fun enable() { go.isEnabled = text.text.isNotBlank(); go.alpha = if (go.isEnabled) 1f else .35f }
-        text.setText(app.draft); text.setSelection(text.length()); enable()
+        quote = shared()
+        quote?.let { (title, rest) ->
+            findViewById<View>(R.id.alinti).visibility = View.VISIBLE
+            findViewById<TextView>(R.id.alinti_ust).apply { this.text = title.ifEmpty { rest }; typeface = outfit(context, 600) }
+            findViewById<TextView>(R.id.alinti_alt).apply { this.text = rest; typeface = outfit(context, 400); if (title.isEmpty() || rest.isEmpty()) visibility = View.GONE }
+            text.hint = "Not ekle (istersen)"; text.minLines = 2; text.maxLines = 4; open.text = "Vazgeç"
+        }
+
+        fun enable() { go.isEnabled = quote != null || text.text.isNotBlank(); go.alpha = if (go.isEnabled) 1f else .35f }
+        if (quote == null) text.setText(app.draft) // paylaşırken yarım yazıya dokunulmaz
+        text.setSelection(text.length()); enable()
         text.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable) { app.draft = s.toString(); enable() }
+            override fun afterTextChanged(s: Editable) { if (quote == null) app.draft = s.toString(); enable() }
         })
 
         // Kutu widget'ın olduğu yerde açılır; klavyenin altında kalacaksa yukarı kayar.
@@ -111,17 +124,18 @@ class WriteActivity : Activity() {
         card.alpha = 0f; card.scaleX = .96f; card.scaleY = .96f
         card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
 
-        root.setOnClickListener { finish() }
+        root.setOnClickListener { if (quote == null || text.text.isBlank()) finish() } // paylaşımda yazılan not yanlış dokunuşla gitmesin
         go.setOnClickListener { send() }
-        open.setOnClickListener { startActivity(Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("tab", "yaz")); finish() }
-        text.requestFocus()
+        open.setOnClickListener { if (quote == null) startActivity(Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("tab", "yaz")); finish() }
+        if (quote == null) text.requestFocus()
     }
 
     private fun send() {
-        val s = text.text.toString()
+        val note = text.text.toString().trim()
+        val s = listOfNotNull(note, quote?.first, quote?.second).filter { it.isNotEmpty() }.let { if (note.isNotEmpty() && it.size > 1) it[0] + "\n\n" + it.drop(1).joinToString("\n") else it.joinToString("\n") }
         if (isFinishing || s.isBlank()) return
-        if (s.length > MAX_TEXT) { say("Bu çok uzun. İki parçaya bölüp gönder."); return }
-        try { app.handle("send", JSONObject().put("text", s.trim())) } catch (e: Exception) { say("Kaydedemedim, yazın duruyor. Yeniden dene."); return }
+        if (s.length > MAX_TEXT) { say(if (quote == null) "Bu çok uzun. İki parçaya bölüp gönder." else "Bu çok uzun. Yazının bir bölümünü seçip paylaş."); return }
+        try { app.save(s, quote == null) } catch (e: Exception) { say("Kaydedemedim, yazın duruyor. Yeniden dene."); return }
         if (app.auth.signedIn) runCatching { ReadJob.now(this) }
         say(if (app.auth.signedIn) "Kaydettim, ChatGPT okuyacak" else "Kaydettim, ChatGPT’ye bağlanınca okunacak")
         finish()
@@ -130,5 +144,18 @@ class WriteActivity : Activity() {
     private fun say(s: String) = Toast.makeText(applicationContext, s, Toast.LENGTH_SHORT).show()
 
     /** Başka yere geçilince kutu kapanır; yarım yazı durur. */
-    override fun onStop() { super.onStop(); app.refreshWidget(); if (!isChangingConfigurations) finish() }
+    override fun onStop() { super.onStop(); app.refreshWidget(); if (!isChangingConfigurations && quote == null) finish() }
+}
+
+/** Paylaş menüsünden gelen yazı ya da bağlantı. */
+class ShareActivity : WriteActivity() {
+    override fun shared(): Pair<String, String> = runCatching {
+        val body = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty(); val title = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.trim().orEmpty()
+        (if (Regex("(?<![\\p{L}\\d])" + Regex.escape(title) + "(?![\\p{L}\\d])").containsMatchIn(body)) "" else title) to body // başlık yazının içinde zaten geçiyorsa yinelenmez
+    }.getOrDefault("" to "")
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        if (shared() == "" to "") { Toast.makeText(applicationContext, "Burada yazı yok, yalnızca yazı ve bağlantı alabiliyorum", Toast.LENGTH_SHORT).show(); finish() }
+    }
 }

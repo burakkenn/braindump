@@ -1,0 +1,18 @@
+// Güncelleme ekranının önizlemesi. Çalıştırma: node docs/guncelleme/onizleme.cjs
+const { chromium } = require('C:/claude_code/simlink/web/node_modules/playwright'), fs = require('fs'), path = require('path');
+const UI = path.join(__dirname, '../../app/src/main/assets/ui'), T = { html: 'text/html', css: 'text/css', js: 'text/javascript', ttf: 'font/ttf' };
+const NEW = `.yeni{outline:3px dashed #ff5fa8;outline-offset:8px;border-radius:14px;position:relative}.yeni::before{content:'YENİ';position:absolute;right:6px;top:-19px;background:#ff5fa8;color:#2a0014;font:700 13px/22px Outfit;padding:0 10px;border-radius:11px;z-index:9}`;
+(async () => {
+  const b = await chromium.launch({ channel: 'msedge' }), c = await b.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, locale: 'tr-TR' }), bad = [];
+  await c.route('**/*', r => { const f = path.join(UI, new URL(r.request().url()).pathname.slice(1)); return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ body: fs.readFileSync(f), contentType: T[f.split('.').pop()] }) : r.fulfill({ status: 404 }) });
+  const p = await c.newPage(); await p.addInitScript(() => { window.Native = { call: n => JSON.stringify(n === 'state' ? { thoughts: [], jobs: [], links: [], suggestions: [], models: [], signedIn: true, wasSignedIn: true, email: '', wait: '', draft: '', about: 'x', remind: '09:00', backupAt: Date.now() } : {}) } });
+  await p.goto('https://braindump.invalid/index.html'); await p.addStyleTag({ content: NEW });
+  const shot = async html => { await p.evaluate(h => { if ($('dg').open) $('dg').close(); onNative('insets', { top: 36, bottom: 20 }); settings(); $('dg').firstChild.insertAdjacentHTML('beforeend', `<div class="yeni" style="margin:30px 8px 14px"><h2 style="margin-top:0">Uygulama sürümü</h2>${h}</div>`); $('dg').scrollTop = 1e5 }, html); await p.waitForTimeout(450);
+    bad.push(...await p.evaluate(() => { const y = document.querySelector('.yeni').getBoundingClientRect(), d = $('dg').getBoundingClientRect(), o = []; if (y.top < d.top || y.bottom > d.bottom) o.push('yeni kısım görünmüyor'); for (const e of document.querySelectorAll('.yeni *')) { const r = e.getBoundingClientRect(); if (r.right > innerWidth || r.left < 0 || (e.tagName === 'BUTTON' && r.height < 44)) o.push(e.textContent) } return o })); return (await p.screenshot()).toString('base64') };
+  const a = await shot('<p>1.5, en yenisi</p><p class="hint">Yeni sürüm çıkınca kendiliğinden kurulur.</p>');
+  const n = await shot('<p>1.6 hazır, sende 1.5 var</p><p class="hint">Düşüncelerin ve girişin yerinde kalır.</p><div class="ac"><button>Güncelle</button></div>');
+  const q = await b.newPage({ viewport: { width: 1000, height: 1030 }, deviceScaleFactor: 1.6 }), f = fs.readFileSync(UI + '/outfit.ttf').toString('base64'), im = (t, s) => `<div><p>${t}</p><img src="data:image/png;base64,${s}"></div>`;
+  await q.setContent(`<style>@font-face{font-family:Outfit;src:url(data:font/ttf;base64,${f});font-weight:100 900}body{margin:0;background:#0a1417;color:#fff;font:600 23px/1.3 Outfit;display:flex;justify-content:space-between;padding:30px 50px}div{width:412px}p{margin:0 0 20px;height:60px;text-align:center}img{width:412px;border-radius:44px;display:block;box-shadow:0 0 0 8px #050b0d}</style>${im('Her zamanki hâli: hiçbir şey yapmazsın', a)}${im('Android onay isterse bu düğme çıkar', n)}`);
+  await q.waitForTimeout(300); if (await q.evaluate(() => document.documentElement.scrollHeight > innerHeight)) bad.push('sayfa taşıyor'); await q.screenshot({ path: path.join(__dirname, 'onizleme.png') });
+  console.log(bad.length ? bad : 'tamam'); await b.close();
+})();

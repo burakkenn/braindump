@@ -42,6 +42,9 @@ class App : Application() {
     var draft: String
         get() = prefs.getString("draft", "")!!
         set(v) { prefs.edit().putString("draft", v).apply() }
+    /** Gönderilmemiş karşılıklar: düşünce numarası → yazı. */
+    private val halves get() = JSONObject(prefs.getString("half", "{}")!!)
+    private fun half(id: Long, text: String) = prefs.edit().putString("half", halves.apply { if (text.isBlank()) remove("$id") else put("$id", text) }.toString()).apply()
     var askedNotify: Boolean
         get() = prefs.getBoolean("askedNotify", false)
         set(v) { prefs.edit().putBoolean("askedNotify", v).apply() }
@@ -54,25 +57,26 @@ class App : Application() {
         reader.execute {
             val r = runCatching { organizer.run() }.getOrNull()
             busy.decrementAndGet(); tell("changed")
+            if (r == Outcome.DONE && auth.signedIn) runCatching { organizer.week() } // done, arka plan işini bitirir; özet ondan önce
             done(r)
             if (review && r == Outcome.DONE) runCatching { organizer.review() }
         }
     }
 
-    fun readSoon() { if (db.pending().isNotEmpty()) { ReadJob.schedule(this); read(done = ::settle) } }
-    private fun settle(r: Outcome?) { if (r == Outcome.DONE || r == Outcome.LOGIN) { ReadJob.cancel(this); if (r == Outcome.DONE && db.pending().isNotEmpty()) ReadJob.schedule(this) } }
+    fun readSoon() { if (db.waiting()) { ReadJob.schedule(this); read(done = ::settle) } }
+    private fun settle(r: Outcome?) { if (r == Outcome.DONE || r == Outcome.LOGIN) { ReadJob.cancel(this); if (r == Outcome.DONE && db.waiting()) ReadJob.schedule(this) } }
 
     /** Ekran öne gelince. */
     fun opened() {
         runCatching { db.purge() }
         if (!auth.signedIn) return
-        if (db.pending().isNotEmpty()) ReadJob.schedule(this)
+        if (db.waiting()) ReadJob.schedule(this)
         read(review = true, done = ::settle)
     }
 
     private fun state(): JSONObject = db.state(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         .put("signedIn", auth.signedIn).put("wasSignedIn", auth.known).put("email", auth.email).put("waiting", auth.waiting).put("busy", busy.get() > 0)
-        .put("wait", db.meta("wait") ?: "").put("about", db.about).put("remind", remind).put("backupAt", backupAt).put("draft", draft)
+        .put("wait", db.meta("wait") ?: "").put("about", db.about).put("remind", remind).put("backupAt", backupAt).put("draft", draft).put("half", halves).put("week", organizer.currentWeek() ?: JSONObject.NULL)
         .let(models::state)
 
     /** Hesapta açık modelleri tazeler; olmazsa eldeki liste kalır. */
@@ -90,26 +94,32 @@ class App : Application() {
         tell("search", o)
     }.start()
 
+    /** Düşünceyi kaydeder ve okutur. clearDraft: yarım yazı buysa silinir, paylaşımda durur. */
+    fun save(text: String, clearDraft: Boolean): Long {
+        require(text.isNotBlank())
+        val new = db.addThought(text)
+        if (clearDraft) prefs.edit().remove("draft").apply()
+        runCatching { readSoon() } // düşünce artık kayıtlı; buradaki aksilik "kaydedilemedi" sayılmasın
+        return new
+    }
+
     /** Ekrandan gelen istek. Bilinmeyen ad null döner. */
     fun handle(name: String, o: JSONObject): JSONObject? {
         val id = o.optLong("id")
         when (name) {
             "state" -> return state()
             "draft" -> draft = o.getString("text")
-            "send" -> {
-                val text = o.getString("text"); require(text.isNotBlank())
-                val new = db.addThought(text)
-                prefs.edit().remove("draft").apply()
-                runCatching { readSoon() } // düşünce artık kayıtlı; buradaki aksilik "kaydedilemedi" sayılmasın
-                return JSONObject().put("id", new)
-            }
+            "send" -> return JSONObject().put("id", save(o.getString("text"), true))
             "retry" -> { db.setState(id, "pending"); readSoon() }
             "models" -> if (auth.signedIn) refreshModels()
             "model" -> models.pick(o.getString("id"))
             "effort" -> models.pickEffort(o.getString("level"))
+            "reply" -> { val text = o.getString("text"); val new = db.addReply(id, text); half(id, ""); runCatching { readSoon() }; return JSONObject().put("id", new) }
+            "half" -> half(id, o.getString("text"))
+            "replyRetry" -> { db.setReplyState(id, "pending"); readSoon() }
             "about" -> db.about = o.getString("text")
             "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("BrainDump", o.getString("text")))
-            "seen" -> db.seen()
+            "seen" -> { db.seen(); db.meta("weekSeen", "1") }
             "suggestion" -> db.suggestion(id, o.getString("state").also { require(it in setOf("open", "accepted", "rejected")) })
             "jobDone" -> db.jobDone(id, o.getBoolean("done"))
             "jobSet" -> db.setJob(id, o.getString("text"), if (o.isNull("due")) null else validDay(o.getString("due")))

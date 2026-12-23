@@ -102,6 +102,57 @@ class DbTest {
         assertTrue(runCatching { b.about = "x".repeat(MAX_ABOUT + 1) }.isFailure); o.remove("about"); assertEquals(0, newDb().import(o))
     }
 
+    @Test fun oldRecordsSurviveTheUpdate() {
+        val c = RuntimeEnvironment.getApplication(); val f = c.getDatabasePath("eski.db"); f.parentFile!!.mkdirs()
+        // 1.3 sürümünün kayıt dosyası, birebir
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null).use { d ->
+            d.execSQL("CREATE TABLE thoughts(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, text TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, reply TEXT, topics TEXT NOT NULL DEFAULT '[]', deleted INTEGER)")
+            d.execSQL("CREATE TABLE jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, text TEXT NOT NULL, due TEXT, done INTEGER, thought INTEGER, at INTEGER NOT NULL, deleted INTEGER)")
+            d.execSQL("CREATE TABLE links(a INTEGER NOT NULL, b INTEGER NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(a, b))")
+            d.execSQL("CREATE TABLE suggestions(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, text TEXT NOT NULL, reason TEXT NOT NULL, job TEXT NOT NULL, sources TEXT NOT NULL, state TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, job_id INTEGER, at INTEGER NOT NULL)")
+            d.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
+            d.execSQL("INSERT INTO thoughts(uid,text,at,state,reply) VALUES('u1','Eski düşünce',5,'done','Anladım.')"); d.execSQL("INSERT INTO jobs(uid,text,thought,at) VALUES('j1','Eski iş',1,5)"); d.execSQL("INSERT INTO meta VALUES('about','Ben')"); d.version = 1
+        }
+        repeat(2) { Db(c, "eski.db").use { d -> assertEquals("Eski düşünce", d.thoughts().single().text); assertEquals(listOf("Eski iş"), d.openJobs()); assertEquals("Ben", d.about); d.addReply(1, "karşılık"); assertEquals(it + 1, d.pendingReplies().size) } }
+    }
+
+    @Test fun replyFixesOnlyItsOwnOpenJobsAndOnce() {
+        val a = db.addThought("a"); db.apply(a, answer(listOf(NewJob("Spor fiyatı", "2026-12-25"), NewJob("Bitmiş", null), NewJob("Gereksiz", null)))); val b = db.addThought("b"); db.apply(b, answer(listOf(NewJob("Başkasının", null))))
+        fun job(t: String) = db.openJobsOf(null).first { it.text == t }
+        val spor = job("Spor fiyatı"); val bitmis = job("Bitmiş"); val gereksiz = job("Gereksiz"); val other = job("Başkasının"); db.jobDone(bitmis.id, true)
+        db.addReply(a, "yüzme"); val r = db.pendingReplies().single()
+        val ans = ReplyAnswer("Düzelttim.", listOf(spor.copy(text = "Yüzme fiyatı"), other.copy(text = "X"), bitmis.copy(text = "Y")), listOf(gereksiz.id, other.id), listOf(NewJob("Mayo al", null), NewJob("başkasının", null)))
+        val asked = db.openJobsOf(a); assertTrue(db.applyReply(r, ans, asked)); assertFalse(db.applyReply(r, ans, asked))
+        assertEquals(setOf("Yüzme fiyatı", "Başkasının", "Mayo al"), db.openJobs().toSet()); assertTrue(db.pendingReplies().isEmpty())
+        val m = st().getJSONArray("talk").getJSONObject(0); assertEquals(listOf("del", "fix", "add"), m.getJSONArray("did").objects().map { it.getString("k") }); assertEquals("Düzelttim.", m.getString("ai"))
+        assertEquals("yüzme", db.thoughts().first { it.id == a }.extra)
+    }
+
+    @Test fun handEditWinsOverLateReply() {
+        val a = db.addThought("a"); db.apply(a, answer(listOf(NewJob("Ali'yi ara", null), NewJob("Diğeri", null)))); db.addReply(a, "cumaya al"); val asked = db.openJobsOf(a); db.setJob(asked[0].id, "Ayşe'yi ara", null)
+        db.applyReply(db.pendingReplies().single(), ReplyAnswer("Tamam", listOf(asked[0].copy(due = "2026-12-25"), asked[1].copy(due = "2026-12-25")), emptyList(), emptyList()), asked)
+        assertEquals(listOf("Ayşe'yi ara" to null, "Diğeri" to "2026-12-25"), db.openJobsOf(a).map { it.text to it.due })
+    }
+
+    @Test fun answeredReplyInNewerBackupIsNotAskedAgain() {
+        val a = db.addThought("a"); db.apply(a, answer()); db.addReply(a, "bir"); val early = JSONObject(db.export().toString()); db.applyReply(db.pendingReplies().single(), ReplyAnswer("Tamam", emptyList(), emptyList(), emptyList()), emptyList()); val late = JSONObject(db.export().toString())
+        val o = newDb(); o.import(early); assertTrue(o.waiting()); o.import(late); assertFalse(o.waiting()); assertEquals("Tamam", o.state(0).getJSONArray("talk").getJSONObject(0).getString("ai")); o.import(early); assertFalse(o.waiting())
+        repeat(25) { db.addReply(a, "k$it") }; assertEquals("k5\nk6", db.thoughts().single().extra.lines().take(2).joinToString("\n"))
+    }
+
+    @Test fun replyNeedsReadThoughtAndGoesWithIt() {
+        val a = db.addThought("a"); assertTrue(runCatching { db.addReply(a, "x") }.isFailure); db.apply(a, answer()); assertTrue(runCatching { db.addReply(a, " ") }.isFailure); db.addReply(a, "x")
+        val r = db.pendingReplies().single(); db.deleteThought(a, true, 1000); assertTrue(db.pendingReplies().isEmpty()); assertFalse(db.applyReply(r, ReplyAnswer("c", emptyList(), emptyList(), listOf(NewJob("iş", null))), emptyList())); assertTrue(db.openJobs().isEmpty())
+        db.deleteThought(a, false); assertEquals(1, db.pendingReplies().size); db.deleteThought(a, true, 1000); db.purge(); assertEquals(0, st().getJSONArray("talk").length())
+    }
+
+    @Test fun repliesAreBackedUpAndOldBackupsStillLoad() {
+        val a = db.addThought("a"); db.apply(a, answer()); db.addReply(a, "bir"); db.applyReply(db.pendingReplies().single(), ReplyAnswer("Tamam", emptyList(), emptyList(), listOf(NewJob("iş", "2026-12-25"))), emptyList()); db.addReply(a, "iki")
+        val o = JSONObject(db.export().toString()); val other = newDb(); other.addThought("kaydır"); assertEquals(4, other.import(o)); assertEquals(0, other.import(o))
+        val m = other.state(0).getJSONArray("talk").objects(); assertEquals(listOf("bir", "iki"), m.map { it.getString("me") }); assertEquals("2026-12-25", m[0].getJSONArray("did").getJSONObject(0).getString("due")); assertEquals("iki", other.pendingReplies().single().me)
+        o.remove("replies"); val old = newDb(); assertEquals(2, old.import(o)); assertEquals(1, old.thoughts().size)
+    }
+
     @Test fun badBackupChangesNothing() {
         db.addThought("a"); val o = db.export(); o.getJSONArray("thoughts").put(JSONObject().put("uid", "yeni"))
         val other = newDb(); assertTrue(runCatching { other.import(o) }.isFailure); assertEquals(0, other.thoughts().size)
@@ -124,6 +175,18 @@ class PromptTest {
         assertEquals("2026-12-23", Prompt.parse(raw("iş", "2026-12-23"), emptySet(), DAY).jobs.single().due)
     }
 
+    @Test fun replyKeepsOldDateWhenNewOneIsBad() {
+        val jobs = listOf(OpenJob(1, "a", "2026-12-25", 0), OpenJob(2, "b", "2026-12-25", 0), OpenJob(3, "c", "2026-12-25", 0))
+        val a = Prompt.parseReply("""{"cevap":"Tamam","degisen":[{"id":1,"metin":"a2","tarih":"cuma"},{"id":2,"metin":"b","tarih":null},{"id":3,"metin":" ","tarih":null},{"id":9,"metin":"z","tarih":null}],"silinen":[3,9],"yeni":[{"metin":"d","tarih":"2020-01-01"}]}""", jobs, DAY)
+        assertEquals(listOf("a2" to "2026-12-25", "b" to null), a.changed.map { it.text to it.due }); assertEquals(listOf(3L), a.removed); assertEquals(listOf(NewJob("d", null)), a.added)
+        assertTrue(runCatching { Prompt.parseReply("""{"cevap":" ","degisen":[],"silinen":[],"yeni":[]}""", jobs, DAY) }.isFailure)
+    }
+
+    @Test fun repliesCountTowardsTheLimitAndAreSent() {
+        val o = Thought(1, "eski", 0, "done", emptyList(), "ek bilgi"); assertEquals("ek bilgi", Prompt.search("x", listOf(o)).input.getJSONArray("dusunceler").getJSONObject(0).getString("ek"))
+        assertTrue(Prompt.context(listOf(o.copy(extra = "x".repeat(Prompt.LIMIT)), o), "y").sumOf { it.size } <= Prompt.LIMIT)
+    }
+
     @Test fun dropsUnfoundedLinkAndSuggestion() {
         val a = Prompt.parse(raw(link = 7, sources = listOf(9)), setOf(1), DAY); assertTrue(a.links.isEmpty()); assertTrue(a.suggestions.isEmpty())
     }
@@ -140,6 +203,7 @@ class PromptTest {
             o.optJSONObject("items")?.let(::check)
         }
         check(Prompt.organize(t(2, "a"), listOf(t(1, "b")), emptyList(), emptyList(), emptyList(), DAY).schema)
+        check(Prompt.reply(Reply(1, 2, "x", 5), t(2, "a"), "c", emptyList(), emptyList(), emptyList()).schema); check(Prompt.week(emptyList(), emptyList(), DAY).schema)
     }
 }
 
@@ -189,6 +253,33 @@ class OrganizerTest {
         answers += AiProblem.Offline(); org.review(); assertEquals(1, asked)
         answers += r; org.review(); assertEquals(1, db.suggestions("open").size); org.review(); assertEquals(2, asked)
         day = day.plusDays(1); org.review(); assertEquals(2, asked)
+    }
+
+    private val fine = """{"cevap":"Anladım.","degisen":[],"silinen":[],"yeni":[]}"""
+    @Test fun repliesWaitLikeThoughts() {
+        val id = db.addThought("Spora yazıl"); answers += raw("Spora yazıl"); org.run(); db.addReply(id, "ilk"); answers += fine; org.run(); db.addReply(id, "ikinci")
+        for (p in listOf(AiProblem.Offline(), AiProblem.Quota(), AiProblem.NeedLogin())) { answers += p; org.run(); assertEquals(1, db.pendingReplies().size); assertTrue(db.waiting()) }
+        answers += fine; assertEquals(Outcome.DONE, org.run()); assertFalse(db.waiting())
+        val q = last!!; assertEquals("karsilik", q.name); assertEquals("ikinci", q.input.getString("karsilik")); assertEquals("Anladım.", q.input.getString("cevabin")); assertEquals("ilk", q.input.getJSONArray("konusma").getJSONObject(0).getString("kisi")); assertEquals("Spora yazıl", q.input.getJSONArray("isler").getJSONObject(0).getString("metin"))
+        db.addReply(id, "üç"); answers.addAll(listOf("bozuk", "{}")); org.run(); val r = db.state(0).getJSONArray("talk").objects().last(); assertEquals("failed", r.getString("state")); db.setReplyState(r.getLong("id"), "pending"); answers += fine; org.run(); assertFalse(db.waiting())
+    }
+
+    private fun on(d: String) = java.time.LocalDate.parse(d).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private val sum = """{"ozet":"Yoğundun.","konular":[{"ad":"Az","idler":[1]},{"ad":"Spor","idler":[1,2,2,99]},{"ad":"Boş","idler":[99]}],"ertelenen":[1,2,99],"oneri":"Dinlen."}"""
+    @Test fun weekIsSummedUpOnceOnMonday() {
+        val ids = (1..4).map { db.addThought("$it", on("2026-12-2$it")) }; ids.forEach { db.setState(it, "done") }; db.addThought("pazartesi", on("2026-12-28")).let { db.setState(it, "done") }
+        db.apply(db.addThought("eski", on("2026-12-01")), answer(listOf(NewJob("Eski iş", null))), on("2026-12-01")); db.apply(db.addThought("yeni", on("2026-12-28")), answer(listOf(NewJob("Yeni iş", null))), on("2026-12-28"))
+        day = java.time.LocalDate.parse("2026-12-28"); org.week(); assertEquals(0, asked) // hafta içinde 4 düşünce
+        db.setState(db.addThought("5", on("2026-12-27")), "done"); answers += AiProblem.Offline(); org.week(); assertEquals(1, asked); assertNull(org.currentWeek())
+        answers += sum; org.week(); org.week(); assertEquals(2, asked); assertEquals(5, last!!.input.getJSONArray("dusunceler").length())
+        val w = org.currentWeek()!!; assertEquals("2026-12-21", w.getString("from")); assertEquals("2026-12-27", w.getString("to")); assertEquals(5, w.getInt("n")); assertFalse(w.getBoolean("seen"))
+        assertEquals(listOf("Spor" to 2, "Az" to 1), w.getJSONArray("topics").objects().map { it.getString("name") to it.getInt("n") }); assertEquals(listOf(1L), w.getJSONArray("late").longs())
+        db.meta("weekSeen", "1"); assertTrue(org.currentWeek()!!.getBoolean("seen")); day = day.plusDays(6); assertNotNull(org.currentWeek()); day = day.plusDays(1); assertNull(org.currentWeek())
+    }
+
+    @Test fun brokenWeekIsTriedAgainNextDay() {
+        (21..25).forEach { db.setState(db.addThought("$it", on("2026-12-$it")), "done") }; day = java.time.LocalDate.parse("2026-12-28")
+        answers.addAll(listOf("bozuk", "{}")); org.week(); org.week(); assertEquals(2, asked); assertNull(org.currentWeek()); day = day.plusDays(1); answers += sum; org.week(); assertNotNull(org.currentWeek())
     }
 
     @Test fun searchKeepsOnlyRealIds() { db.addThought("a"); answers += """{"idler":[5,1,1]}"""; assertEquals(listOf(1L), org.search("x")) }

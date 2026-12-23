@@ -80,6 +80,25 @@ class AppTest {
             a.findViewById<android.view.View>(R.id.ac).performClick(); val i = shadowOf(a).nextStartedActivity; assertEquals(MainActivity::class.java.name, i.component!!.className); assertEquals("yaz", i.getStringExtra("tab")) }
     }
 
+    private fun share(text: String?, title: String? = null) = org.robolectric.Robolectric.buildActivity(ShareActivity::class.java, android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text).putExtra(android.content.Intent.EXTRA_SUBJECT, title))
+    @Test fun sharedLinkIsSavedWithNoteAndDraftStays() {
+        app.draft = "yarım"
+        share("https://ornek.com/a", "Sabah sporu").use { c -> val a = c.setup().get(); assertEquals("", a.edit().text.toString()); assertEquals("Sabah sporu", a.findViewById<android.widget.TextView>(R.id.alinti_ust).text.toString())
+            a.edit().setText("Bunu dene"); c.pause().stop(); assertFalse(a.isFinishing); c.start().resume(); a.findViewById<android.view.View>(R.id.zemin).performClick(); assertFalse(a.isFinishing); a.findViewById<android.view.View>(R.id.gonder).performClick(); assertTrue(a.isFinishing); assertNull(shadowOf(a).nextStartedActivity) }
+        assertEquals("Bunu dene\n\nSabah sporu\nhttps://ornek.com/a", app.db.thoughts().single().text); assertEquals("yarım", app.draft)
+        share("Seçili yazı").use { c -> val a = c.setup().get(); assertEquals(android.view.View.GONE, a.findViewById<android.view.View>(R.id.alinti_alt).visibility); a.findViewById<android.view.View>(R.id.gonder).performClick() }
+        assertEquals("Seçili yazı", app.db.thoughts().first().text)
+        share("x").use { c -> val a = c.setup().get(); a.findViewById<android.view.View>(R.id.ac).performClick(); assertTrue(a.isFinishing); assertNull(shadowOf(a).nextStartedActivity) }
+        for ((title, body, saved) in listOf(Triple("Art", "Article about music", "Art\nArticle about music"), Triple("Haber", "Haber: https://a.b", "Haber: https://a.b"))) { share(body, title).use { c -> c.setup().get().findViewById<android.view.View>(R.id.gonder).performClick() }; val t = app.db.thoughts().maxBy { it.id }; assertEquals(saved, t.text); app.db.deleteThought(t.id, true) }
+        share(null).use { c -> assertTrue(c.setup().get().isFinishing) }; assertEquals(2, app.db.thoughts().size)
+        val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").setPackage(app.packageName); assertEquals(ShareActivity::class.java.name, app.packageManager.resolveActivity(i, 0)!!.activityInfo.name)
+    }
+
+    @Test fun halfWrittenReplyIsKeptUntilSent() {
+        val id = app.db.addThought("a"); app.db.apply(id, answer()); ask("half", "id" to id, "text" to "yarım"); assertEquals("yarım", ask("state").getJSONObject("half").getString("$id"))
+        ask("reply", "id" to id, "text" to "tam"); val s = ask("state"); assertEquals(0, s.getJSONObject("half").length()); assertEquals("tam", s.getJSONArray("talk").getJSONObject(0).getString("me")); assertTrue(s.isNull("week"))
+    }
+
     @Test fun boxOpensWhereWidgetIsButStaysOnScreen() {
         fun y(top: Int) = box(top).use { c -> val a = c.setup().visible().get(); val k = a.findViewById<android.view.View>(R.id.kart); assertTrue(k.height > 0); k.translationY to (k.rootView.height - k.height) }
         assertEquals(60f, y(60).first); val (y, max) = y(5000); assertTrue("$y $max", y > 60f && y <= max)
@@ -121,5 +140,6 @@ class AppTest {
         }
         widget(true, 360, 190, "buyuk"); widget(true, 300, 150, "buyuk-dar"); widget(false, 360, 76, "kucuk"); app.draft = "x"; widget(false, 250, 56, "kucuk-dar"); app.draft = "Cumaya kadar spor salonunun fiyatını sorayım"
         box(420).use { c -> val a = c.setup().visible().get(); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); draw(a.findViewById(R.id.kart), "kutu") }
+        share("https://ornek.com/sabah-sporu", "Sabah sporu yapanlar güne nasıl başlıyor?").use { c -> val a = c.setup().visible().get(); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); draw(a.findViewById(R.id.kart), "paylas") }
     }
 }

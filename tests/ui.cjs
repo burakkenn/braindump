@@ -6,11 +6,12 @@ const UI = path.join(__dirname, '../app/src/main/assets/ui'), OUT = path.join(__
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', ttf: 'font/ttf' };
 
 function fake() {
-  const D = window.D = { thoughts: [], jobs: [], links: [], suggestions: [], signedIn: true, wasSignedIn: true, email: 'ornek@example.com', waiting: false, busy: false, wait: '', remind: '09:00', backupAt: 0, draft: '', models: [], model: '', effort: '', effortOff: false, calls: [], n: 100 };
+  const D = window.D = { thoughts: [], jobs: [], links: [], suggestions: [], signedIn: true, wasSignedIn: true, email: 'ornek@example.com', waiting: false, busy: false, wait: '', remind: '09:00', backupAt: 0, draft: '', models: [], model: '', effort: '', effortOff: false, talk: [], half: {}, week: null, calls: [], n: 100 };
   const by = (l, id) => D[l].find(x => x.id === id), gone = {};
   const del = (l, o) => { if (o.deleted) { gone[o.id] = by(l, o.id); D[l] = D[l].filter(x => x.id !== o.id) } else D[l].unshift(gone[o.id]) };
   const F = {
-    state: () => { const { calls, n, ...s } = D; return s }, seen: () => D.suggestions.forEach(s => s.seen = true), draft: o => { D.draft = o.text },
+    state: () => { const { calls, n, ...s } = D; return s }, seen: () => { D.suggestions.forEach(s => s.seen = true); if (D.week) D.week.seen = true }, half: o => { D.half[o.id] = o.text },
+    reply: o => { if (D.full) return { error: 'disk' }; delete D.half[o.id]; D.talk.push({ id: ++D.n, thought: o.id, me: o.text, ai: null, did: [], state: 'pending' }); D.busy = true; return { id: D.n } }, replyRetry: o => { by('talk', o.id).state = 'pending'; D.busy = true }, draft: o => { D.draft = o.text },
     send: o => { if (D.full) return { error: 'disk' }; D.draft = ''; D.thoughts.unshift({ id: ++D.n, text: o.text, at: Date.now(), state: 'pending', reply: null }); D.busy = true; return { id: D.n } },
     retry: o => { by('thoughts', o.id).state = 'pending'; D.busy = true }, jobDone: o => { by('jobs', o.id).done = o.done }, jobSet: o => Object.assign(by('jobs', o.id), { text: o.text, due: o.due }),
     jobDelete: o => del('jobs', o), thoughtDelete: o => del('thoughts', o), remind: o => { D.remind = o.time },
@@ -61,6 +62,17 @@ async function run(b, w, h) {
   await p.locator('#go').tap(); await see('#r', 'ChatGPT okuyor', 'bekleme'); ok((await last('send')).text === T, 'metin değişmiş');
   await p.evaluate(({ d2 }) => { const t = D.thoughts[0]; t.state = 'done'; t.reply = 'Karar vermeden önce fiyatı netleştirmek istiyorsun.'; D.busy = false; D.jobs.unshift({ id: 50, text: 'Salon fiyatlarını sor', due: d2, done: false, thought: t.id }); D.links.push({ a: t.id, b: 1, reason: 'Sabah açık olman spora da uyar.' }); D.suggestions.unshift({ id: 51, text: 'Sporu sabaha al.', reason: 'Sabahları kafan açık.', seen: false, sources: [1] }) }, { d2: iso(2) });
   await tell('changed'); for (const x of ['netleştirmek', 'Salon fiyatlarını sor', 'Sabah açık olman', 'Sporu sabaha al']) await see('#r', x, 'cevap'); await p.waitForTimeout(350); await fits('cevap'); await shot('c-cevap');
+  // Karşılık: aynı düğme, düzelen iş, aksilikler
+  const done = (ai, did) => p.evaluate(([ai, did]) => { const m = D.talk.at(-1); m.ai = ai; m.did = did; m.state = 'done'; D.busy = false }, [ai, did]);
+  const R = '#r [data-ry]', send = '#r .foot .go'; ok(await text(send) === 'Yeni düşünce', 'boşken düğme'); await p.locator(R).fill('Yok, <b>yüzme</b> kursu.'); ok(await text(send) === 'Gönder' && (await last('half')).text.includes('yüzme'), 'yazınca Gönder olmadı'); await fits('karşılık yazarken');
+  await tell('changed'); ok((await p.locator(R).inputValue()).includes('yüzme'), 'karşılık yenilenince silindi'); await tell('fresh'); ok(await p.locator(R).isVisible(), '5 dakika sonra karşılık gitti');
+  await p.evaluate(() => { D.full = 1 }); await p.locator(send).tap(); ok((await p.locator(R).inputValue()).includes('yüzme'), 'kaydedilemeyen karşılık silindi'); await p.evaluate(() => { D.full = 0 });
+  await p.locator(send).tap(); await see('#r', 'ChatGPT okuyor', 'karşılık bekleme'); await see('#r .me', '<b>yüzme</b>', 'karşılık balonu'); ok(await p.locator(R).inputValue() === '', 'karşılık alanı boşalmadı');
+  await done('Tamam, yüzme kursu olarak düzelttim.', [{ k: 'fix', text: 'Yüzme kursu fiyatlarını sor', due: iso(2) }]); await p.evaluate(() => { D.jobs[0].text = 'Yüzme kursu fiyatlarını sor' }); await tell('changed'); await see('#r', 'İşi düzelttim', 'düzelen iş'); await see('#r', 'olarak düzelttim', 'karşılığın cevabı'); await p.waitForTimeout(350); await fits('karşılık'); await shot('m-karsilik');
+  ok(await p.evaluate(() => { const s = document.querySelector('#r .scr').getBoundingClientRect(), a = [...document.querySelectorAll('#r .ans')].at(-1).getBoundingClientRect(); return a.top >= s.top && a.top + 20 < s.bottom }), 'son cevap görünmüyor');
+  await p.locator(R).fill('Bir de sabah olsun'); await p.locator(send).tap(); for (const [k, x] of [['OFFLINE', 'bağlantı gelince'], ['QUOTA', 'sınırın dolmuş']]) { await p.evaluate(k => { D.busy = false; D.wait = k }, k); await tell('changed'); await see('#r', x, 'karşılık ' + k); await fits('karşılık ' + k) }
+  await p.evaluate(() => { D.wait = ''; D.talk.at(-1).state = 'failed' }); await tell('changed'); await p.locator('#r [data-rretry]').tap(); await see('#r', 'ChatGPT okuyor', 'karşılığı yeniden deneme'); await done('Olur.', []); await tell('changed'); ok(await p.locator('#r .did').count() === 0, 'boş iş satırı');
+  await p.locator('#new').tap(); ok(await p.locator('#w').isVisible(), 'karşılıktan sonra yeni düşünce'); await p.evaluate(() => { cur = { id: D.thoughts[0].id, text: D.thoughts[0].text, top: 0 }; $('w').hidden = true; $('r').hidden = false; D.talk = []; shown = '' }); await tell('changed');
   await p.locator('#r [data-tab=is]').first().tap(); await p.waitForTimeout(700); ok(await p.evaluate(() => tab) === 'is', 'satır sekmeyi açmadı');
   ok(await p.evaluate(() => onBack()) === true, 'geri tuşu'); await p.waitForTimeout(700); ok(await p.evaluate(() => tab) === 'yaz', 'geri tuşu açılışa dönmedi');
   await p.locator('#new').tap(); ok(await p.locator('#tx').inputValue() === '' && await p.locator('#w').isVisible(), 'yeni düşünce boş değil'); ok(await p.evaluate(() => onBack()) === false, 'geri tuşu çıkışa izin vermiyor');
@@ -87,11 +99,19 @@ async function run(b, w, h) {
   await p.locator('[data-add="31"]').tap(); await p.waitForTimeout(400); ok((await last('suggestion')).state === 'accepted', 'öneri eklenmedi'); await p.locator('#toast button').tap(); ok((await last('suggestion')).state === 'open', 'öneri geri gelmedi');
   await p.locator('[data-no="31"]').tap(); await p.waitForTimeout(400); ok((await last('suggestion')).state === 'rejected', 'öneri kalkmadı');
 
+  // Haftalık özet
+  await go('yaz'); await p.evaluate(({ a, b }) => { D.week = { from: a, to: b, n: 11, text: 'Aklın en çok <i>enerjindeydi</i>.', next: 'Önemli işi sabaha koy.', topics: [{ name: 'Spor ve enerji', n: 5 }, { name: 'Çokuzunbirkonuçokuzunbirkonuçokuzunbirkonu', n: 2 }], late: [20, 999], seen: false }; D.jobs.find(j => j.id === 20).at = Date.now() - 22 * 864e5 }, { a: '2026-12-28', b: '2027-01-03' }); await tell('changed');
+  await see('#tiles', 'yeni', 'özet işareti'); await go('on'); await see('#on', '28 Aralık – 3 Ocak', 'özet kartı'); await fits('özet kartı'); await shot('n-ozet-karti'); await p.locator('[data-week]').tap(); await p.waitForTimeout(350);
+  for (const x of ['11 düşünce', '<i>enerjindeydi</i>', '5 düşünce', '3 haftadır listede', 'Önemli işi sabaha koy']) await see('dialog', x, 'özet'); await fits('özet'); await shot('o-ozet'); await p.locator('dialog [data-job="20"]').tap(); ok(await p.locator('#jt').inputValue() === 'Hediye bak', 'ertelenen iş açılmadı'); await p.locator('[data-shut]').tap();
+
   // Düşünceler, arama, bağlar
   await go('du'); await see('#tl', '<b>kalın</b> & "tırnak"', 'işaretli metin'); ok(await p.locator('#tl b').count() === 0, 'metin sayfaya karıştı'); await see('#tl', 'ChatGPT okuyamadı', 'okunamadı notu'); await fits('düşünceler'); await shot('g-dusunceler');
   await p.locator('#q').fill('SABAHLARI'); ok(await p.locator('#tl .th').count() === 1, 'arama'); await p.locator('[data-mean]').tap(); await see('#tl', 'arıyor', 'anlam araması'); await tell('search', { q: 'SABAHLARI', ids: [9, 777, 1] }); ok(await p.locator('#tl .th').count() === 2, 'anlam sonucu');
   await p.locator('#q').fill('yokbu'); await p.locator('[data-mean]').tap(); await tell('search', { q: 'yokbu', error: 'İnternete ulaşamadım.' }); await see('#tl', 'İnternete ulaşamadım.', 'arama hatası'); await p.locator('#q').fill('');
-  await p.locator('[data-th="9"]').first().tap(); await see('dialog', 'İkisi de sabahla ilgili.', 'bağ'); await p.waitForTimeout(350); await fits('ayrıntı'); await shot('h-ayrinti'); await p.locator('dialog [data-th="1"]').tap(); await see('dialog', 'Bugünkü eski not', 'ters bağ');
+  await p.locator('[data-th="9"]').first().tap(); await see('dialog', 'İkisi de sabahla ilgili.', 'bağ'); await p.waitForTimeout(350); await fits('ayrıntı'); await shot('h-ayrinti'); 
+  const Q = 'dialog [data-ry]'; ok(!(await p.locator('dialog [data-say]').isEnabled()), 'boş karşılık gidiyor'); await p.locator(Q).fill('Eskiye karşılık'); await p.locator('.shut').tap(); await p.locator('[data-th="9"]').first().tap(); ok(await p.locator(Q).inputValue() === 'Eskiye karşılık', 'yarım karşılık kayboldu');
+  await p.locator('dialog [data-say]').tap(); ok((await last('reply')).id === 9, 'eski düşünceye karşılık'); await see('dialog', 'ChatGPT okuyor', 'pencerede bekleme'); await p.locator(Q).fill('\nyazarken'); await done('Eskiyi anladım.', []); await tell('changed'); await see('dialog', 'Eskiyi anladım.', 'pencerede cevap'); ok(await p.locator(Q).inputValue() === '\nyazarken' && await p.evaluate(() => 'ry' in document.activeElement.dataset), 'cevap gelince yazı gitti'); await p.locator(Q).fill(''); await p.waitForTimeout(100); await fits('pencerede karşılık'); await shot('p-pencere-karsilik');
+  await p.locator('dialog [data-th="1"]').tap(); await see('dialog', 'Bugünkü eski not', 'ters bağ');
   await p.locator('[data-del]').tap(); ok(await p.locator('#tl .th').count() === 2, 'silinmedi'); await p.waitForTimeout(250); await p.locator('#toast button').tap(); ok(await p.locator('#tl .th').count() === 3, 'silme geri alınmadı');
 
   // Widget kutusunda yazılan taslak uygulamaya gelir

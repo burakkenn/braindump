@@ -50,6 +50,12 @@ Uygulama kapanıp açıldığında ya da 5 dakika arka planda kaldığında ekra
 
 **Hakkımda.** Ayarlardan açılır. Kullanıcının kendini anlattığı yazıdır (en çok 10.000 karakter), her istekle ChatGPT'ye arka plan bilgisi olarak gider ve yedeğe girer. İçinden iş ya da bağ çıkarılmaz. Önizleme: `docs/hakkimda/onizleme.png`.
 
+**Karşılık.** ChatGPT'nin cevabının altındaki alandan ona karşılık verilir; eski bir düşüncenin penceresinden de olur. ChatGPT yeniden cevap verir ve yalnızca o düşünceden çıkan açık işleri düzeltir, kaldırır ya da ekler. Karşılık da düşünce gibi önce telefona yazılır, internet ya da kota yoksa sırada bekler, yedeğe girer. Yarım karşılık saklanır.
+
+**Paylaş.** Başka bir uygulamada Paylaş'tan BrainDump seçilince widget'ınkine benzer kutu açılır: paylaşılan yazı, isteğe bağlı not, Gönder. Kişi olduğu uygulamada kalır. ChatGPT bağlantıyı açmaz, yalnızca başlığı, adresi ve notu görür. Uygulamadaki yarım yazıya dokunulmaz.
+
+**Haftalık özet.** Pazartesi sabahı, geçen hafta (pazartesi-pazar) en az 5 düşünce yazıldıysa Öneriler'in üstünde bir kart çıkar ve bir hafta durur. Konu sayıları gerçek düşüncelerden hesaplanır; ertelenen iş en az bir haftadır listede olan açık işlerden seçilir. Üçünün önizlemesi: `docs/uc-ozellik/`.
+
 **Widget.** Ana ekranda "Aklında ne var?" satırı ve üç sayı durur; küçültünce yalnızca satır kalır. Satıra dokununca uygulama değil, widget'ın yerinde küçük bir yazma kutusu açılır; Gönder kaydeder ve kapatır, okuma arka planda sürer. Yarım yazı uygulamayla ortaktır. Sayılar kendi sekmesini açar. Düşüncelerin yazısı ana ekranda görünmez. Önizleme: `docs/model-widget/`.
 
 **Model.** Ayarlardan açılır. Hesapta açık her model ailesinin en yenisi ve düşünme seviyesi (Düşük, Orta, Yüksek) seçilir. Başlangıç: en yeni Sol, Orta. Hesap seviyeyi kabul etmezse seviye gönderilmez ve ekran bunu söyler. Önizleme: `docs/model-widget/model.png`.
@@ -81,7 +87,7 @@ Uygulama kapanıp açıldığında ya da 5 dakika arka planda kaldığında ekra
 - Giriş anahtarları Android'in güvenli deposuyla şifrelenir, yedeğe ve kayıtlara yazılmaz. Giriş belgesinin imzası, `state` ve PKCE denetlenir.
 - Yedek, kullanıcının seçtiği yere kaydedilen tek bir dosyadır. Android'in otomatik yedeği kapalıdır. Dosya şifresizdir, ekranda bu söylenir. Son yedek 30 günden eskiyse ayarlar düğmesinde küçük bir işaret çıkar.
 - Gerçek düşünceler girilmeden önce ChatGPT hesabındaki veri kullanımı ayarına kullanıcıyla birlikte bakılır.
-- Kod özel (gizli) GitHub deposunda durur. Kullanıcıya sormadan herkese açılmaz.
+- Kod herkese açık GitHub deposunda durur (kullanıcı 23 Aralık 2026'da izin verdi). Gerçek düşünce, anahtar ve kişisel bilgi depoya konmaz.
 
 ## Yapana bırakılanlar
 

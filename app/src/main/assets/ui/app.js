@@ -8,9 +8,10 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const I = { yaz: 'M4 20l1-4L16 5l3 3L8 19z', is: 'M4 6.5l1.5 1.5L8 5.5M4 16.5l1.5 1.5L8 15.5M12 7h8M12 17h8', on: 'M9 18h6M10 21h4M8.5 15C6.5 13.5 5.5 11.8 5.5 9.5a6.5 6.5 0 0 1 13 0c0 2.3-1 4-3 5.5z', du: 'M5 5h14M5 12h14M5 19h9' };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>`;
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>';
+const NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const TABS = [['yaz', 'Yaz'], ['is', 'Yapılacaklar'], ['on', 'Öneriler'], ['du', 'Düşünceler']];
 
-let S, tab = 'yaz', cur = null, was = {}, found = null, sync = 0, tt, shown = '', dlg = '', loginError = '', limit = 200;
+let S, tab = 'yaz', cur = null, was = {}, found = null, sync = 0, tt, shown = '', dlg = '', dlgId = 0, loginError = '', limit = 200;
 
 // Tarihler
 const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -23,11 +24,16 @@ function due(s) {
   const d = new Date(s + 'T00:00'), n = Math.round((d - day(new Date())) / 864e5), t = d.toLocaleDateString('tr', { day: 'numeric', month: 'long', weekday: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
   return n < 0 ? 'Günü geçti, ' + t : n === 0 ? 'Bugün' : n === 1 ? 'Yarın' : t;
 }
+function range(w) {
+  const a = new Date(w.from + 'T00:00'), b = new Date(w.to + 'T00:00'), f = d => d.toLocaleDateString('tr', { day: 'numeric', month: 'long' });
+  return (a.getMonth() === b.getMonth() ? a.getDate() : f(a)) + ' – ' + f(b);
+}
+function age(at) { const n = Math.round((day(new Date()) - day(new Date(at))) / 864e5); return n < 7 ? `${Math.max(1, n)} gündür listede` : `${Math.floor(n / 7)} haftadır listede` }
 const WAIT = { OFFLINE: ['Kaydettim.', 'İnternete ulaşamadım. ChatGPT bağlantı gelince okuyacak.'], QUOTA: ['Kaydettim.', 'ChatGPT kullanım sınırın dolmuş. Açılınca okuyacak.'], LOGIN: ['Kaydettim.', 'ChatGPT’ye bağlanınca okunacak.'], '': ['Kaydettim.', 'ChatGPT birazdan okuyacak.'] };
 
 // Sayfalar
 function nav() {
-  const n = { is: S.jobs.filter(j => !j.done).length, on: S.suggestions.length, du: S.thoughts.length }, fresh = S.suggestions.filter(s => !s.seen).length;
+  const n = { is: S.jobs.filter(j => !j.done).length, on: S.suggestions.length, du: S.thoughts.length }, fresh = S.suggestions.filter(s => !s.seen).length + (S.week && !S.week.seen ? 1 : 0);
   $('nav').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" aria-label="${l}" ${k === tab ? 'aria-current="page"' : ''}>${ic(k)}<span>${l}</span>${k === 'on' && fresh ? `<em>${fresh}</em>` : ''}</button>`).join('');
   $('tiles').innerHTML = TABS.slice(1).map(([k, l]) => `<button data-tab="${k}" style="--c:var(--${{ is: 'is', on: 'oc', du: 'dc' }[k]})"><b>${n[k]}</b>${l}${k === 'on' && fresh ? '<em>yeni</em>' : ''}</button>`).join('');
   TABS.slice(1).forEach(([k], i) => { if (was[k] !== undefined && was[k] !== n[k] && !calm) $('tiles').children[i].firstChild.animate([{ transform: 'scale(1.28)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.23,1,.32,1)' }) });
@@ -35,7 +41,7 @@ function nav() {
 }
 function mark(k) {
   tab = k; st.dataset.t = k;
-  if (k === 'on' && S.suggestions.some(s => !s.seen)) { call('seen'); S.suggestions.forEach(s => s.seen = true) }
+  if (k === 'on' && (S.suggestions.some(s => !s.seen) || (S.week && !S.week.seen))) { call('seen'); S.suggestions.forEach(s => s.seen = true); if (S.week) S.week.seen = true }
   TABS.forEach(([x]) => { $(x).classList.toggle('on', x === k); $(x).inert = x !== k });
   $('nav').inert = k === 'yaz'; nav();
 }
@@ -61,7 +67,7 @@ function lists() {
     const a = S.jobs.filter(f);
     return a.length ? `<h2>${n}</h2><ul>${a.map(j => `<li class="${j.done ? 'done' : ''}"><button class="ck" data-ck="${j.id}" role="checkbox" aria-checked="${j.done}" aria-label="${esc(j.text)}"><i>${TICK}</i></button><button class="tx" data-job="${j.id}"><b>${esc(j.text)}</b>${j.due ? `<small>${esc(due(j.due))}</small>` : ''}</button></li>`).join('')}</ul>` : '';
   }).join('') || '<p class="none">Şu an iş yok. Yazdıklarında yapılacak bir şey geçerse buraya eklenir.</p>');
-  $('on').innerHTML = '<h1>Öneriler</h1>' + (S.suggestions.map(o => `<div class="sg"><p>${esc(o.text)}</p><p class="sub">${esc(o.reason)}</p><div class="ac"><button data-add="${o.id}">Yapılacaklara ekle</button><button class="no" data-no="${o.id}">Gerek yok</button></div></div>`).join('') || '<p class="none">Yeni öneri yok. Yazdıkça burada birikir.</p>');
+  $('on').innerHTML = '<h1>Öneriler</h1>' + (S.week ? `<button class="wk" data-week><span><b>Haftalık özetin hazır</b><small>${range(S.week)}</small></span>${NEXT}</button>` : '') + (S.suggestions.map(o => `<div class="sg"><p>${esc(o.text)}</p><p class="sub">${esc(o.reason)}</p><div class="ac"><button data-add="${o.id}">Yapılacaklara ekle</button><button class="no" data-no="${o.id}">Gerek yok</button></div></div>`).join('') || '<p class="none">Yeni öneri yok. Yazdıkça burada birikir.</p>');
   find(); nav();
 }
 function item(t) {
@@ -94,11 +100,27 @@ function send(s) {
   try { r = call('send', { text: s }) } catch (e) { toast('Kaydedemedim, yazın duruyor. Yeniden dene.'); return }
   cur = { id: r.id, text: s, top }; $('tx').blur(); $('tx').value = ''; $('w').hidden = true; $('r').hidden = false; load();
 }
+// Karşılıklar
+const talk = id => S.talk.filter(m => m.thought === id);
+/** Son karşılık henüz cevaplanmadıysa ne olduğunu söyler. */
+const later = m => m.state === 'failed' ? `<p class="sub">ChatGPT bunu okuyamadı.</p><button class="more" data-rretry="${m.id}">Yeniden dene</button>` : S.busy ? '' : `<p class="sub">${(WAIT[S.wait] || WAIT[''])[1]}</p>`;
+const field = id => `<textarea rows="1" data-ry="${id}" aria-label="Karşılık yaz" placeholder="Karşılık yaz">\n${esc(S.half[id] || '')}</textarea>`;
+/** Ekran yenilenirken yazılmakta olan karşılığın imleci yerinde kalır. */
+function keep(box, draw) {
+  const a = document.activeElement, on = box.contains(a) && 'ry' in a.dataset && [a.dataset.ry, a.selectionStart, a.selectionEnd];
+  draw(); const x = on && box.querySelector(`[data-ry="${on[0]}"]`); if (x) { x.focus({ preventScroll: true }); x.setSelectionRange(on[1], on[2]) }
+}
+function say(id) {
+  const x = document.querySelector(`${dlg === 'th' ? '#dg' : '#r'} [data-ry="${id}"]`), s = x.value.trim(); if (!s) return;
+  if (s.length > 20000) { x.blur(); toast('Bu çok uzun. İki parçaya bölüp gönder.'); return }
+  try { call('reply', { id, text: s }) } catch (e) { x.blur(); $('dg').open && $('dg').close(); toast('Kaydedemedim, yazın duruyor. Yeniden dene.'); return }
+  x.blur(); load();
+}
 /** Gönderilen düşüncenin durumunu gösterir. Aynı durum ikinci kez çizilmez, ekran titremez. */
 function answer() {
   if (!cur) return;
   const t = S.thoughts.find(t => t.id === cur.id); if (!t) { blank(); return }
-  const key = [t.state, S.busy, S.wait].join(); if (key === shown) return; shown = key;
+  const m = talk(t.id), key = [t.state, S.busy, S.wait, ...m.map(x => x.id + x.state)].join(); if (key === shown) return; shown = key;
   const said = `<p class="said">${esc(cur.text)}</p>`;
   if (t.state === 'pending' && S.busy) { $('r').innerHTML = said + '<p class="ans wait" role="status">ChatGPT okuyor…</p>'; return }
   let head, did = [], extra = '';
@@ -107,11 +129,22 @@ function answer() {
     S.jobs.filter(j => j.thought === t.id).forEach(j => did.push(['tab="is"', 'is', 'Yapılacaklara ekledim', j.text + (j.due ? ' · ' + due(j.due) : '')]));
     S.links.filter(l => l.a === t.id).slice(0, 1).forEach(l => did.push([`th="${t.id}"`, 'du', 'Eski bir düşüncenle bağ kurdum', l.reason]));
     S.suggestions.filter(o => o.id > cur.top).slice(0, 1).forEach(o => did.push(['tab="on"', 'on', 'Bir önerim var', o.text]));
-    if (!did.length) did.push(['tab="du"', 'du', 'Düşüncelerine kaydettim', 'Yapılacak bir iş görmedim.']);
+    if (m.length) {
+      const N = { fix: 'İşi düzelttim', add: 'Yapılacaklara ekledim', del: 'İşi kaldırdım' };
+      did = m.at(-1).did.map(d => ['tab="is"', 'is', N[d.k] || '', d.text + (d.due ? ' · ' + due(d.due) : '')]);
+    } else if (!did.length) did.push(['tab="du"', 'du', 'Düşüncelerine kaydettim', 'Yapılacak bir iş görmedim.']);
   } else if (t.state === 'failed') { head = 'Kaydettim ama ChatGPT okuyamadı.'; extra = `<button class="more" data-retry="${t.id}">Yeniden dene</button>` }
   else { const w = WAIT[S.wait] || WAIT['']; head = w[0]; extra = `<p class="sub" style="margin-top:12px">${w[1]}</p>` + (S.wait === 'LOGIN' ? '<button class="more" data-login>ChatGPT’ye bağlan</button>' : '') }
-  $('r').innerHTML = `<div class="scr">${said}<p class="ans in" role="status">${esc(head)}</p>${did.length ? `<div class="did in">${did.map(d => `<button data-${d[0]}>${d[1] && ic(d[1])}<span><b>${d[2]}</b><small>${esc(d[3])}</small></span></button>`).join('')}</div>` : ''}${extra}</div><div class="foot in"><button class="go" id="new">Yeni düşünce</button></div>`;
+  const end = m.at(-1), chat = m.map(x => `<p class="me">${esc(x.me)}</p>` + (x.ai ? `<p class="${x === end ? 'ans in' : 'old'}"${x === end ? ' role="status"' : ''}>${esc(x.ai)}</p>` : x.state === 'pending' && S.busy ? '<p class="ans wait" role="status">ChatGPT okuyor…</p>' : later(x))).join('');
+  const foot = t.state === 'done' ? `<div class="foot rp${m.length ? '' : ' in'}">${field(t.id)}<button class="go"></button></div>` : '<div class="foot in"><button class="go" id="new">Yeni düşünce</button></div>';
+  keep($('r'), () => { $('r').innerHTML = `<div class="scr">${said}<p class="${m.length ? 'old' : 'ans in'}"${m.length ? '' : ' role="status"'}>${esc(head)}</p>${chat}${did.length ? `<div class="did in">${did.map(d => `<button data-${d[0]}>${d[1] && ic(d[1])}<span><b>${d[2]}</b><small>${esc(d[3])}</small></span></button>`).join('')}</div>` : ''}${extra}</div>${foot}`; button() });
+  if (m.length) { const s = $('r').querySelector('.scr'), l = [...s.querySelectorAll('.me')].at(-1); s.scrollTop = l.offsetTop - s.offsetTop - 14 } // son karşılık üstte, cevabı altında
   $('r').querySelectorAll('.did button').forEach((b, i) => b.querySelector('svg').style.color = `var(--${{ is: 'is', on: 'oc', du: 'dc' }[did[i][1]]})`);
+}
+/** Karşılık alanının yanındaki tek düğme: yazı varsa gönderir, yoksa yeni düşünceye geçer. */
+function button() {
+  const x = $('r').querySelector('[data-ry]'); if (!x) return; const b = x.nextElementSibling, full = !!x.value.trim();
+  b.id = full ? '' : 'new'; b.textContent = full ? 'Gönder' : 'Yeni düşünce'; if (full) b.dataset.say = x.dataset.ry; else delete b.dataset.say;
 }
 function load() {
   S = call('state'); $('note').hidden = S.signedIn; $('note').querySelector('b').textContent = S.wasSignedIn ? 'ChatGPT’ye yeniden bağlan' : 'ChatGPT’ye bağlan';
@@ -119,6 +152,7 @@ function load() {
   $('gear').classList.toggle('due', Date.now() - (S.backupAt || first) > old);
   if (!cur && $('tx').value !== S.draft) { $('tx').value = S.draft; size() } // widget kutusunda yazılan buraya da gelir
   lists(); answer();
+  if (dlg === 'th' && sheet(dlgId) !== seen) keep($('dg'), () => thought(dlgId));
 }
 
 // Bildirim çubuğu ve pencereler
@@ -133,15 +167,28 @@ function open(kind, html, shut = 'Kapat') {
   if (kind !== was0) $('dg').scrollTop = 0;
 }
 $('dg').addEventListener('close', () => dlg = '');
+let seen = ''; // açık pencerede gösterilen konuşmanın hâli
+const sheet = id => [S.busy, S.wait, ...talk(id).map(m => m.id + m.state), S.thoughts.find(t => t.id === id)?.state].join();
 function thought(id) {
   const t = S.thoughts.find(t => t.id === id); if (!t) return;
   const j = S.jobs.filter(j => j.thought === id), l = S.links.filter(l => l.a === id || l.b === id).map(l => [S.thoughts.find(t => t.id === (l.a === id ? l.b : l.a)), l.reason]).filter(x => x[0]);
+  const same = dlg === 'th' && dlgId === id, m = talk(id), new0 = same && m.length && sheet(id) !== seen; dlgId = id; seen = sheet(id); if (!same && dlg === 'th') dlg = '';
   open('th', `<p class="big">${esc(t.text)}</p><p class="sub" style="margin-top:8px">${esc(when(t.at))}</p>` +
     (t.reply ? `<h2>ChatGPT</h2><p>${esc(t.reply)}</p>` : '') +
+    m.map(x => `<p class="me">${esc(x.me)}</p>` + (x.ai ? `<p>${esc(x.ai)}</p>` : x.state === 'pending' && S.busy ? '<p class="wait" role="status">ChatGPT okuyor…</p>' : later(x))).join('') +
+    (t.state === 'done' ? `<div class="rq">${field(id)}<button class="go" data-say="${id}" ${(S.half[id] || '').trim() ? '' : 'disabled'}>Gönder</button></div>` : '') +
     (t.state !== 'done' ? `<p class="sub" style="margin-top:14px">${t.state === 'failed' ? 'ChatGPT bunu okuyamadı.' : 'ChatGPT henüz okumadı.'}</p>${t.state === 'failed' ? `<button class="more" data-retry="${id}">Yeniden dene</button>` : ''}` : '') +
     (j.length ? `<h2>Bundan çıkan işler</h2>${j.map(j => `<button class="lk" data-job="${j.id}"><span>${esc(j.text)}</span></button>`).join('')}` : '') +
     (l.length ? `<h2>Bağlı düşünceler</h2>${l.map(([o, r]) => `<button class="lk" data-th="${o.id}"><span>${esc(o.text)}<small>${esc(r)}</small></span></button>`).join('')}` : '') +
     `<div class="ac"><button class="del" data-del="${id}">Düşünceyi sil</button></div>`);
+  if (new0) $('dg').querySelector('.rq').scrollIntoView({ block: 'center' });
+}
+function week() {
+  const w = S.week; if (!w) return; const top = Math.max(1, ...w.topics.map(t => t.n)), late = w.late.map(i => S.jobs.find(j => j.id === i && !j.done)).filter(Boolean);
+  open('week', `<h1>Haftalık özet</h1><p class="sub" style="margin-top:4px">${range(w)}, ${w.n} düşünce</p><p class="big" style="margin-top:16px">${esc(w.text)}</p>` +
+    (w.topics.length ? `<h2>En çok bunları düşündün</h2><div class="top3">${w.topics.map(t => `<div><b>${esc(t.name)}<em>${t.n} düşünce</em></b><i style="width:${Math.round(t.n / top * 100)}%"></i></div>`).join('')}</div>` : '') +
+    (late.length ? `<h2>${late.length > 1 ? 'Ertelenen işler' : 'Ertelenen iş'}</h2>${late.map(j => `<button class="lk" data-job="${j.id}"><span>${esc(j.text)}<small>${age(j.at)}</small></span></button>`).join('')}` : '') +
+    (w.next ? `<h2>Bu hafta için</h2><p>${esc(w.next)}</p>` : ''));
 }
 function job(id) {
   const j = S.jobs.find(j => j.id === id); if (!j) return;
@@ -182,6 +229,10 @@ function about() {
 // Dokunmalar
 $('w').onsubmit = e => { e.preventDefault(); const s = $('tx').value.trim(); if (s) send(s) };
 $('tx').oninput = () => { S.draft = $('tx').value; call('draft', { text: S.draft }); size() };
+document.addEventListener('input', e => {
+  const i = e.target.dataset?.ry; if (!i) return;
+  S.half[i] = e.target.value; call('half', { id: +i, text: e.target.value }); if (dlg === 'th') $('dg').querySelector('[data-say]').disabled = !e.target.value.trim(); else button();
+});
 $('q').oninput = () => { limit = 200; find() };
 $('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur() };
 $('gear').onclick = () => { loginError = ''; settings(); if (S.signedIn) call('models') };
@@ -197,6 +248,9 @@ document.addEventListener('click', e => {
   else if (d.model) { call('model', { id: d.model }); load(); model() }
   else if (d.level) { call('effort', { level: d.level }); load(); model() }
   else if (d.ck) { const j = S.jobs.find(j => j.id === id('ck')), n = !j.done; call('jobDone', { id: j.id, done: n }); load(); if (n) toast('Bitti', () => call('jobDone', { id: j.id, done: false })) }
+  else if (d.say) say(id('say'));
+  else if (d.rretry) { call('replyRetry', { id: id('rretry') }); load() }
+  else if ('week' in d) week();
   else if (d.job) job(id('job'));
   else if (d.th) thought(id('th'));
   else if ('nodate' in d) $('jd').value = '';
@@ -235,7 +289,7 @@ window.onNative = (n, o) => {
   else if (n === 'models') { load(); if (dlg === 'model') model(); else if (dlg === 'set' && !$('dg').querySelector('input:focus')) settings() }
   else if (n === 'search') { if (found && found.q === o.q) { found = o; find() } }
   else if (n === 'toast') { load(); if (dlg === 'set') settings(); $('dg').open && $('dg').close(); toast(o.text) }
-  else if (n === 'fresh') { if ($('dg').open && dlg !== 'set' && dlg !== 'hak' && dlg !== 'model') $('dg').close(); load(); blank(); show('yaz', 1) }
+  else if (n === 'fresh') { if (document.activeElement?.dataset?.ry && document.activeElement.value.trim()) return; if ($('dg').open && dlg !== 'set' && dlg !== 'hak' && dlg !== 'model') $('dg').close(); load(); blank(); show('yaz', 1) }
   else if (n === 'tab') { if ($('dg').open) $('dg').close(); if (o.write) blank(); show(o.tab, 1) }
   else if (n === 'insets') { st.style.setProperty('--st', o.top + 'px'); st.style.setProperty('--sb', o.bottom + 'px') }
 };

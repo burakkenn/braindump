@@ -20,7 +20,7 @@
 - Gönderi başına en fazla 1 öneri, günlük bakışta en fazla 2. Dayanağı olmayan bağ ve öneri atılır.
 - Anahtarlar Android güvenli deposuyla şifrelenir; yedeğe, kayıtlara ve ekrana yazılmaz.
 - Bütün yazılar Türkçe ve sade. Uygulamada uydurma örnek veri bulunmaz.
-- Kod özel GitHub deposunda.
+- Kod herkese açık GitHub deposunda; içine kişisel bilgi konmaz.
 
 ## Review Focus
 
