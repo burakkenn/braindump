@@ -18,7 +18,7 @@ node tests/ui.cjs
 Uygulama kendini bu deponun sürümlerinden günceller. `app/build.gradle.kts` içinde `versionCode` ve `versionName` artırılır, derlenen dosya `BrainDump.apk` adıyla yüklenir:
 
 ```
-gh release create v<versionName> BrainDump.apk --title "BrainDump 1.5" --notes "..."
+gh release create v<versionName> BrainDump.apk --title "BrainDump 1.6" --notes "..."
 ```
 
 Etiket `v` + `versionName` olmalıdır. İmza değişirse telefondaki uygulama güncellenemez.

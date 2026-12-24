@@ -1,0 +1,5 @@
+// Bütün simgeleri büyük, küçük ve tek renkli çizip tests/out/simge.png yapar
+const { chromium } = require('C:/claude_code/simlink/web/node_modules/playwright'), path = require('path'), { ciz, SIMGE } = require(`./${process.argv[2] || 'dene4'}/simge.js`);
+(async () => { const b = await chromium.launch({ channel: 'msedge' }), p = await b.newPage({ viewport: { width: 1180, height: 1500 } }), K = Object.keys(SIMGE);
+  await p.setContent(`<style>body{margin:16px;background:#777;font:16px sans-serif;display:grid;grid-template-columns:repeat(4,275px);gap:18px;align-content:start}i{display:inline-block;overflow:hidden;vertical-align:bottom;margin-right:8px;border-radius:26%}svg{display:block}</style>` + K.map(k => `<div>${k}<br>${[[120], [60], [40], [60, { b: '#24343a', f: '#cfe6e8' }]].map(([s, m]) => `<i style="width:${s}px">${ciz(k, m)}</i>`).join('')}</div>`).join(''));
+  await p.screenshot({ path: path.join(__dirname, '../../tests/out/simge.png'), clip: { x: 0, y: 0, width: 1180, height: 720 } }); await b.close() })();

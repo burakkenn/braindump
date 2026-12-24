@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>BrainDump simge fikirleri 4</title>
+<meta name="claude:search" content="Bir düşünce defteri uygulaması için altı yuvarlak hatlı simge fikrini telefon ana ekranında deneten sayfa. Simgeye dokununca ana ekrandaki değişir, simgenin rengi ve ekranın zemini seçilebilir.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:Outfit;src:url(outfit.ttf);font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box;min-width:0}
+html{-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0b2229;color:#fff;font:400 17px/1.45 Outfit,system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:18px 16px 32px}
+h1{font-size:30px;line-height:1.1;font-weight:600;letter-spacing:-.025em;margin:0 0 14px}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform .14s cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.96)}:focus-visible{outline:2.5px solid #fff;outline-offset:3px;border-radius:12px}
+svg{display:block;width:100%}.i{display:block;overflow:hidden;border-radius:27%;aspect-ratio:1}
+/* telefon */
+#tel{border-radius:34px;padding:16px 14px 14px;transition:background-color .2s;background:#16343c}
+#tel[data-z=acik]{background:#cfdcd9;color:#10272d}#tel[data-z=renkli]{background:#2c5f8c}
+.saat{display:flex;justify-content:space-between;font-size:14px;font-weight:600;padding:0 8px 16px}
+.izgara{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 14px}
+.izgara>div{text-align:center;font-size:13px;line-height:1.2}.izgara .i{width:min(62px,100%);margin:0 auto 6px}
+.bos{display:grid;place-items:center;background:var(--c)}.bos svg{width:52%;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tema .bos{background:#24343a}.tema .bos svg{stroke:#cfe6e8}
+.yeni{outline:2px dashed #ff7ac2;outline-offset:4px;border-radius:18px}#tel[data-z=acik] .yeni{outline-color:#c4207e}
+.sec{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.sec button{flex:1 0 auto;min-height:44px;padding:0 13px;border-radius:22px;background:#ffffff17;font-size:15px;font-weight:500}.sec [aria-pressed=true]{background:#fff;color:#0b2a33;font-weight:600}
+/* fikirler */
+#liste{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 12px;margin:24px 0 18px}
+#liste button{font-size:15px;font-weight:500;text-align:center;padding:6px;border-radius:26px}#liste .i{margin-bottom:8px}#liste [aria-pressed=true]{background:#ffffff24;box-shadow:0 0 0 2px #fff;font-weight:600}
+#anlat h2{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.02em;margin:0 0 8px}#anlat p{margin:0 0 8px}#anlat p+p{color:#cfdddf}
+.not{font-size:15px;color:#cfdddf;margin:14px 0 0}
+#ev .yan{animation:yan 1.1s steps(1) 4}@keyframes yan{50%{opacity:0}}#ev .goz{animation:goz .22s 1s 2;transform-origin:54px 62px}@keyframes goz{50%{transform:scaleY(.08)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.sec [data-tema]{margin-left:12px;box-shadow:inset 0 0 0 1.5px #ffffff80}
+.ad{margin:16px 4px 0;font-size:15px;color:#cfdddf}.ad+.sec{margin-top:6px}#renk button::before{content:'';display:inline-block;width:14px;height:14px;border-radius:50%;margin-inline-end:7px;vertical-align:-1px;background:var(--k);box-shadow:0 0 0 1px #ffffff80}[data-r=turuncu]{--k:#ff8f66}[data-r=gece]{--k:#0b2a33}[data-r=sari]{--k:#f6cb52}[data-r=nane]{--k:#a9e0cb}#renk button:disabled{opacity:.45}
+#liste{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 6px}#liste button{font-size:14px;line-height:1.2;padding:6px 4px;border-radius:22px;display:flex;flex-direction:column;justify-content:flex-start}#liste .i{width:100%}
+#renk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#renk button{padding-inline:4px;font-size:14px;white-space:nowrap}#renk button::before{margin-inline-end:5px}
+</style>
+</head>
+<body>
+<main>
+<h1>Simge fikirleri 4</h1>
+<div id="tel" data-z="koyu"><div class="saat"><span>21:40</span><span>Ana ekran, temsilî</span></div><div class="izgara" id="ev"></div></div>
+<p class="ad">Ekran</p><div class="sec" id="zemin"><button data-z="koyu">Koyu</button><button data-z="acik">Açık</button><button data-z="renkli">Renkli</button><button data-tema>Tek renk</button></div>
+<p class="ad">Simgenin rengi</p><div class="sec" id="renk"><button data-r="turuncu">Turuncu</button><button data-r="gece">Gece</button><button data-r="sari">Sarı</button><button data-r="nane">Nane</button></div>
+<div id="liste"></div>
+<div id="anlat" role="status"></div>
+</main>
+<script src="simge.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i);
+const F = {
+  kocab: ['Koca b', 'Favorin. Kenarlardan taşan dev bir b, içindeki nokta aklındaki düşünce.', 'Şimdi renklerini de değiştirip bakabilirsin.'],
+  buyuyen: ['Büyüyen nokta', 'Favorin. Küçücük bir düşünce büyüyüp ekrandan taşıyor.', 'Şimdi renklerini de değiştirip bakabilirsin.'],
+  noktab: ['Noktalı b', 'İki favorinin birleşimi: büyüyen noktalar yukarıdan inip b’nin sapı, dev nokta da göbeği oluyor.', 'Zayıf yanı: en çok parçası olan bu, küçükken üstteki noktalar ufalıyor.'],
+  dusen: ['Düşen noktalar', 'İki favorin tek simgede: küçük düşünceler büyüyerek Koca b’nin içine düşüyor.', 'Zayıf yanı: Koca b’nin tek şekillik sadeliği biraz azalıyor.'],
+  kesisen: ['Kesişen iki düşünce', 'İki dev daire köşelerden gelip ortada buluşuyor. Ortak yerleri, uygulamanın bulduğu bağ.', 'Zayıf yanı: kesişen daireler banka kartı logolarında da var.'],
+  kopan: ['Kopan nokta', 'Dev daire kafan, içinden bir düşünce kopup çıkmış. Boşalttığın yer belli.', 'Zayıf yanı: harf yok, bildirim işaretini de andırabilir.'],
+};
+const G = [['Saat', '#3b4a55', 'M12 7v5l3 2M12 3a9 9 0 1 0 .01 0'], ['Mesaj', '#2f7df0', 'M4 5h16v11H10l-4 4v-4H4z'], ['Müzik', '#d8345f', 'M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z'], ['Harita', '#2f9b62', 'M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 8v4'], 0, ['Kamera', '#5b5f66', 'M4 7h4l2-2h4l2 2h4v12H4zM12 10a3 3 0 1 0 .01 0'], ['Takvim', '#e0662c', 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4'], ['Dosya', '#c99a1e', 'M4 6h6l2 2h8v11H4z']];
+const R = {};
+let k = 'dusen', z = 'koyu', tema = false;
+const T = () => tema ? { b: '#24343a', f: '#cfe6e8' } : undefined;
+function draw() {
+  $('tel').dataset.z = z; $('tel').classList.toggle('tema', tema);
+  $('ev').innerHTML = G.map(g => g ? `<div><span class="i bos" style="--c:${g[1]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${g[2]}"/></svg></span>${g[0]}</div>` : `<div id="bizim"><span class="i yeni">${ciz(k, T(), R[k])}</span>BrainDump</div>`).join('');
+  $('liste').innerHTML = Object.keys(F).map(n => `<button data-k="${n}" aria-pressed="${n === k}"><span class="i">${ciz(n, undefined, R[n])}</span>${F[n][0]}</button>`).join('');
+  for (const b of $('zemin').children) b.setAttribute('aria-pressed', 'tema' in b.dataset ? tema : b.dataset.z === z);
+  for (const b of $('renk').children) { b.setAttribute('aria-pressed', b.dataset.r === (R[k] || ILK[k] || 'turuncu')); b.disabled = tema }
+  $('anlat').innerHTML = `<h2>${F[k][0]}</h2><p>${F[k][1]}</p><p>${F[k][2]}</p>`;
+}
+document.querySelector('main').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.k) k = d.k; else if (d.r) R[k] = d.r; else if (d.z) z = d.z; else tema = !tema; draw(); (d.k ? $('liste').querySelector(`[data-k=${k}]`) : b).focus({ preventScroll: true }) };
+draw();
+}
+</script>
+</body>
+</html>
