@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>BrainDump ana ekran fikirleri</title>
+<meta name="claude:search" content="Bir düşünce defteri uygulamasının açılış ekranı için dokunarak denenen beş fikir: yankı yapan kelimeler, soru da cevaplayan kutu, yarım cümleler, göndersiz yazma ve yazıp yakma. Koyu petrol yeşili ve turuncu telefon ekranı.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div id="bar"><div id="pick" role="tablist" aria-label="Fikirler"></div><p id="say" role="status"></p><div class="do"><button id="play">Örneği yazdır</button><button id="lock" hidden>Telefonu kilitle</button></div></div>
+<div id="app"><div id="stage" data-t="yaz" style="--x:0;--p:0"><div id="bg"></div>
+<main><section id="yaz" class="on"><div class="card"><div class="top"><p class="sub" id="hi">İyi akşamlar</p></div>
+<div id="w"><div class="tw"><div id="mi" aria-hidden="true"></div><textarea id="tx" aria-label="Aklındakini yaz" placeholder="Aklında ne var?"></textarea><div id="wheel" class="yeni" hidden></div></div>
+<button id="echo" class="yeni" hidden></button>
+<div class="foot"><button id="back" class="yeni" hidden>Son yazıma dön</button><button id="burn" class="yeni" hidden><i></i><span>Basılı tut, yansın</span></button><button id="ask" class="yeni" hidden>Bana cevapla</button><button class="go" id="go" disabled>Gönder<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></div>
+<div id="r" hidden></div></div>
+<div id="tiles"><button style="--c:var(--is)" tabindex="-1"><b>4</b>Yapılacaklar</button><button style="--c:var(--oc)" tabindex="-1"><b>2</b>Öneriler</button><button style="--c:var(--dc)" tabindex="-1"><b id="n">31</b>Düşünceler</button></div></section></main>
+<div id="toast" role="status"></div><dialog id="dg"></dialog>
+<button id="off" hidden><b>21:40</b><span>Telefon kilitli</span><small>Açmak için dokun</small></button></div></div>
+<script src="demo.js"></script>
+</body>
+</html>

@@ -86,6 +86,18 @@ async function run(b, w, h) {
   await tell('fresh'); ok(await p.locator('#tx').inputValue() === 'kaybolmasın', 'taslak 5 dakika sonra silindi'); await p.locator('#tx').fill('');
   await p.locator('#tx').fill('kısa'); await p.locator('#go').tap(); await tell('fresh'); ok(await p.locator('#w').isVisible() && await p.locator('#tx').inputValue() === '', '5 dakika sonra boş değil');
 
+  // Aynı kutu: soru sorulur, düşünce olarak kaydedilmez
+  await start(seed); const n0 = await p.evaluate(() => D.thoughts.length), A = async o => tell('answer', { id: (await last('ask')).id, ...o });
+  for (const [s, y] of [['Annem için ne almayı düşünmüştüm?', 1], ['doktora gitmem gerekiyor muydu', 1], ['Gözlüğüm neredeydi', 1], ['hangi kitabı okuyacaktım', 1], ['ne zaman gidecektim', 1], ['Ne güzel bir gündü', 0], ['Ekmek al', 0], ['Hangi yola girsem kayboluyorum', 0], ['Mi', 0], ['', 0]]) { await p.locator('#tx').fill(s); ok(await p.locator('#ask').isVisible() === !!y, 'soru sanma: ' + s) }
+  const Qs = 'Sabah <b>nasıl</b> oluyorum?'; await p.locator('#tx').fill(Qs); await p.waitForTimeout(250); await fits('soru'); await shot('s-soru'); ok(await p.locator('#go').isEnabled(), 'soru varken Gönder kapalı');
+  await p.locator('#ask').tap(); ok((await last('ask')).text === Qs, 'soru gitmedi'); await see('#r', 'Yazdıklarına bakıyorum', 'soru bekleme'); await tell('changed'); await tell('fresh'); await see('#r', 'Yazdıklarına bakıyorum', '5 dakika sonra bekleyen soru gitti'); await tell('answer', { id: 5, text: 'Eski cevap', ids: [] }); await see('#r', 'bakıyorum', 'eski cevap karıştı');
+  await A({ error: 'İnternete ulaşamadım.' }); await see('#r', 'İnternete ulaşamadım.', 'soru hatası'); await fits('soru hatası'); await p.locator('#new').tap(); ok(await p.locator('#tx').inputValue() === Qs, 'hatada soru kayboldu');
+  await p.locator('#ask').tap(); await A({ error: 'x' }); await p.locator('[data-again]').tap(); await A({ text: 'Sabahları <i>kafan</i> açık oluyor.', ids: [1, 2, 777] }); await see('#r', '<i>kafan</i>', 'soru cevabı'); await see('#r', '<b>kalın</b>', 'kaynak'); ok(await p.locator('#r .src button').count() === 2, 'kaynak sayısı'); ok(await p.evaluate(() => D.draft) === '', 'cevaplanan soru taslakta kaldı'); await p.waitForTimeout(350); await fits('soru cevabı'); await shot('t-soru-cevap');
+  await p.locator('#r [data-th="2"]').tap(); await p.locator('[data-del]').tap(); ok(await p.locator('#r .src button').count() === 1, 'silinen kaynak duruyor'); await see('#r', 'açık oluyor', 'cevap gitti');
+  ok(await p.evaluate(() => onBack()) === true && await p.locator('#w').isVisible() && await p.locator('#tx').inputValue() === '', 'cevaptan geri'); ok(await p.evaluate(() => D.thoughts.length) === n0 - 1, 'soru kaydedildi');
+  await p.locator('#tx').fill('Kim?'); await p.locator('#ask').tap(); await p.evaluate(() => onBack()); await A({ text: 'Geç cevap', ids: [] }); ok(await p.locator('#w').isVisible() && await p.locator('#tx').inputValue() === 'Kim?', 'vazgeçilen soru geri geldi');
+  await p.evaluate(() => { D.signedIn = false }); await tell('changed'); await p.locator('#ask').tap(); await A({ error: 'Bunun için önce ChatGPT’ye bağlan.' }); ok(await p.locator('#r [data-login]').isVisible(), 'bağlan düğmesi'); await p.evaluate(() => { D.signedIn = true; onBack() }); await p.locator('#tx').fill('');
+
   // Yapılacaklar
   await start(seed); await go('is'); await see('#is', 'Günü geçti', 'geçmiş tarih'); await fits('işler'); await shot('d-isler');
   await p.locator('[data-ck="22"]').tap(); ok((await last('jobDone')).done === true, 'iş bitmedi'); await p.waitForTimeout(250); await p.locator('#toast button').tap(); ok((await last('jobDone')).done === false, 'geri alınmadı');

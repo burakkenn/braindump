@@ -11,7 +11,7 @@ const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 
 const NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const TABS = [['yaz', 'Yaz'], ['is', 'Yapılacaklar'], ['on', 'Öneriler'], ['du', 'Düşünceler']];
 
-let S, tab = 'yaz', cur = null, was = {}, found = null, sync = 0, tt, shown = '', dlg = '', dlgId = 0, loginError = '', limit = 200;
+let S, tab = 'yaz', cur = null, asked = null, was = {}, found = null, sync = 0, tt, shown = '', dlg = '', dlgId = 0, loginError = '', limit = 200;
 
 // Tarihler
 const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -88,17 +88,38 @@ function find() {
 }
 
 // Yazma
+/** Soru gibi mi? Telefonda soru işareti çoğu zaman yazılmaz; soru ekiyle ya da soru sözüyle bitene de bakar. */
+function question(s) {
+  const v = low(s.trim()); if (/\?["”’)\s]*$/.test(v)) return true;
+  const w = v.match(/\p{L}+/gu) || [], e = w.at(-1) || '';
+  return w.length > 1 && (/^m[ıiuü](y[dm][ıiuü]m?|y[ıiuü]m|s[ıiuü]n)?$/.test(e) || /^(neydi|nerede|neredeydi|kimdi|hangisi|hangisiydi|nasıldı|ne zamandı)$/.test(e) || /(^|\s)(ne zaman|hangi|neydi|neredeydi|kimdi|hangisiydi)(?=\s.*(tim|tım|tum|tüm|dim|dım|dum|düm)$)/.test(v));
+}
 function size() {
-  const v = $('tx').value;
+  const v = $('tx').value; $('ask').hidden = !question(v);
   st.style.setProperty('--fs', (v.length > 70 ? 23 : v.length > 26 ? 28 : 35) + 'px'); $('go').disabled = !v.trim();
 }
 function hello() { const h = new Date().getHours(); $('hi').textContent = h < 5 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar' }
-function blank() { cur = null; shown = ''; $('r').hidden = true; $('w').hidden = false; $('tx').value = S.draft || ''; hello(); size() }
+function blank() { cur = asked = null; shown = ''; $('r').hidden = true; $('w').hidden = false; $('tx').value = S.draft || ''; hello(); size() }
 function send(s) {
   if (s.length > 20000) { toast('Bu çok uzun. İki parçaya bölüp gönder.'); return }
   let r; const top = Math.max(0, ...S.suggestions.map(o => o.id));
   try { r = call('send', { text: s }) } catch (e) { toast('Kaydedemedim, yazın duruyor. Yeniden dene.'); return }
   cur = { id: r.id, text: s, top }; $('tx').blur(); $('tx').value = ''; $('w').hidden = true; $('r').hidden = false; load();
+}
+// Soru: cevap yazılmış düşüncelerden gelir, soru düşünce olarak kaydedilmez
+function askIt(s) {
+  if (s.length > 2000) { toast('Bu soru çok uzun, kısaltıp yeniden sor.'); return }
+  asked = { id: Date.now(), q: s }; shown = ''; $('tx').blur(); $('w').hidden = true; $('r').hidden = false;
+  try { call('ask', { id: asked.id, text: s }) } catch (e) { asked.error = 'Soramadım, yeniden dene.' }
+  told();
+}
+function told() {
+  const a = asked; if (!a) return;
+  const from = (a.ids || []).map(i => S.thoughts.find(t => t.id === i)).filter(Boolean), key = [a.id, a.text, a.error, S.signedIn, ...from.map(t => t.id)].join(); if (key === shown) return; shown = key;
+  const q = `<p class="said">${esc(a.q)}</p>`;
+  if (a.error) $('r').innerHTML = `<div class="scr">${q}<p class="ans in" role="status">${esc(a.error)}</p>${S.signedIn ? '<button class="more" data-again>Yeniden dene</button>' : '<button class="more" data-login>ChatGPT’ye bağlan</button>'}</div><div class="foot"><button class="go" id="new">Yazıma dön</button></div>`;
+  else if (a.text === undefined) $('r').innerHTML = q + '<p class="ans wait" role="status">Yazdıklarına bakıyorum…</p>';
+  else $('r').innerHTML = `<div class="scr">${q}<p class="ans in" role="status">${esc(a.text)}</p>${from.length ? `<div class="did src in">${from.map(t => `<button data-th="${t.id}"><span><b>${esc(t.text)}</b><small>${esc(when(t.at))}</small></span>${NEXT}</button>`).join('')}</div>` : ''}</div><div class="foot in"><button class="go" id="new">Yeni düşünce</button></div>`;
 }
 // Karşılıklar
 const talk = id => S.talk.filter(m => m.thought === id);
@@ -150,8 +171,8 @@ function load() {
   S = call('state'); $('note').hidden = S.signedIn; $('note').querySelector('b').textContent = S.wasSignedIn ? 'ChatGPT’ye yeniden bağlan' : 'ChatGPT’ye bağlan';
   const old = 30 * 864e5, first = S.thoughts.length ? S.thoughts[S.thoughts.length - 1].at : Date.now();
   $('gear').classList.toggle('due', !!S.update || Date.now() - (S.backupAt || first) > old);
-  if (!cur && $('tx').value !== S.draft) { $('tx').value = S.draft; size() } // widget kutusunda yazılan buraya da gelir
-  lists(); answer();
+  if (!cur && !asked && $('tx').value !== S.draft) { $('tx').value = S.draft; size() } // widget kutusunda yazılan buraya da gelir
+  lists(); answer(); told();
   if (dlg === 'th' && sheet(dlgId) !== seen) keep($('dg'), () => thought(dlgId));
 }
 
@@ -234,6 +255,7 @@ function about() {
 
 // Dokunmalar
 $('w').onsubmit = e => { e.preventDefault(); const s = $('tx').value.trim(); if (s) send(s) };
+$('ask').onclick = () => askIt($('tx').value.trim());
 $('tx').oninput = () => { S.draft = $('tx').value; call('draft', { text: S.draft }); size() };
 document.addEventListener('input', e => {
   const i = e.target.dataset?.ry; if (!i) return;
@@ -254,6 +276,7 @@ document.addEventListener('click', e => {
   else if (d.model) { call('model', { id: d.model }); load(); model() }
   else if (d.level) { call('effort', { level: d.level }); load(); model() }
   else if (d.ck) { const j = S.jobs.find(j => j.id === id('ck')), n = !j.done; call('jobDone', { id: j.id, done: n }); load(); if (n) toast('Bitti', () => call('jobDone', { id: j.id, done: false })) }
+  else if ('again' in d) askIt(asked.q);
   else if (d.say) say(id('say'));
   else if (d.rretry) { call('replyRetry', { id: id('rretry') }); load() }
   else if ('week' in d) week();
@@ -295,12 +318,17 @@ window.onNative = (n, o) => {
   else if (n === 'login') { load(); loginError = o.error || ''; if (loginError) settings(); else { if (dlg === 'set') $('dg').close(); toast('ChatGPT’ye bağlandın') } }
   else if (n === 'models' || n === 'update') { load(); if (dlg === 'model') model(); else if (dlg === 'set' && !dirty && !$('dg').querySelector('input:focus')) settings() }
   else if (n === 'search') { if (found && found.q === o.q) { found = o; find() } }
+  else if (n === 'answer') {
+    if (!asked || asked.id !== o.id || asked.text !== undefined || asked.error) return;
+    Object.assign(asked, o); if (o.text !== undefined && S.draft.trim() === asked.q) { S.draft = ''; call('draft', { text: '' }); $('tx').value = '' } // cevaplanan soru taslakta kalmaz
+    told();
+  }
   else if (n === 'toast') { load(); if (dlg === 'set') settings(); $('dg').open && $('dg').close(); toast(o.text) }
-  else if (n === 'fresh') { if (document.activeElement?.dataset?.ry && document.activeElement.value.trim()) return; if ($('dg').open && dlg !== 'set' && dlg !== 'hak' && dlg !== 'model') $('dg').close(); load(); blank(); show('yaz', 1) }
+  else if (n === 'fresh') { if (asked && asked.text === undefined && !asked.error) { load(); return } if (document.activeElement?.dataset?.ry && document.activeElement.value.trim()) return; if ($('dg').open && dlg !== 'set' && dlg !== 'hak' && dlg !== 'model') $('dg').close(); load(); blank(); show('yaz', 1) }
   else if (n === 'tab') { if ($('dg').open) $('dg').close(); if (o.write) blank(); show(o.tab, 1) }
   else if (n === 'insets') { st.style.setProperty('--st', o.top + 'px'); st.style.setProperty('--sb', o.bottom + 'px') }
 };
 /** Geri tuşu: önce pencereyi kapatır, sonra açılışa döner. Yapacak bir şey yoksa false. */
-window.onBack = () => { if ($('dg').open) { $('dg').close(); return true } if (tab !== 'yaz') { show('yaz'); return true } if (cur) { blank(); return true } return false };
+window.onBack = () => { if ($('dg').open) { $('dg').close(); return true } if (tab !== 'yaz') { show('yaz'); return true } if (cur || asked) { blank(); return true } return false };
 
 load(); blank(); show('yaz', 1);

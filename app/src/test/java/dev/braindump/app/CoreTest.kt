@@ -203,7 +203,7 @@ class PromptTest {
             o.optJSONObject("items")?.let(::check)
         }
         check(Prompt.organize(t(2, "a"), listOf(t(1, "b")), emptyList(), emptyList(), emptyList(), DAY).schema)
-        check(Prompt.reply(Reply(1, 2, "x", 5), t(2, "a"), "c", emptyList(), emptyList(), emptyList()).schema); check(Prompt.week(emptyList(), emptyList(), DAY).schema)
+        check(Prompt.reply(Reply(1, 2, "x", 5), t(2, "a"), "c", emptyList(), emptyList(), emptyList()).schema); check(Prompt.week(emptyList(), emptyList(), DAY).schema); check(Prompt.ask("x", emptyList(), emptyList(), DAY).schema)
     }
 }
 
@@ -280,6 +280,16 @@ class OrganizerTest {
     @Test fun brokenWeekIsTriedAgainNextDay() {
         (21..25).forEach { db.setState(db.addThought("$it", on("2026-12-$it")), "done") }; day = java.time.LocalDate.parse("2026-12-28")
         answers.addAll(listOf("bozuk", "{}")); org.week(); org.week(); assertEquals(2, asked); assertNull(org.currentWeek()); day = day.plusDays(1); answers += sum; org.week(); assertNotNull(org.currentWeek())
+    }
+
+    @Test fun questionIsAnsweredFromTheNotebookAndNotKept() {
+        assertTrue(org.answer("Ne almalıydım?").first.startsWith("Henüz")); assertEquals(0, asked)
+        val id = db.addThought("Anneme eldiven"); answers += raw("Eldiven al", "2099-01-02"); org.run(); val gone = db.addThought("silinen"); db.deleteThought(gone, true); db.about = "Öğrenciyim."
+        answers += """{"cevap":" Eldiven. ","dayanak":[99,$gone,$id,$id]}"""; assertEquals("Eldiven." to listOf(id), org.answer("Ne almalıydım?"))
+        val q = last!!; assertEquals("soru", q.name); assertEquals("Ne almalıydım?", q.input.getString("soru")); assertEquals(1, q.input.getJSONArray("dusunceler").length()); assertEquals("2099-01-02", q.input.getJSONArray("acik_isler").getJSONObject(0).getString("tarih")); assertEquals("Öğrenciyim.", q.input.getString("hakkinda"))
+        assertEquals(1, db.thoughts().size); asked = 0
+        answers.addAll(listOf("bozuk", """{"cevap":"","dayanak":[]}""")); assertTrue(runCatching { org.answer("x") }.exceptionOrNull() is AiProblem.Broken); assertEquals(2, asked)
+        answers += AiProblem.Offline(); assertTrue(runCatching { org.answer("x") }.exceptionOrNull() is AiProblem.Offline)
     }
 
     @Test fun searchKeepsOnlyRealIds() { db.addThought("a"); answers += """{"idler":[5,1,1]}"""; assertEquals(listOf(1L), org.search("x")) }

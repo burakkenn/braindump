@@ -10,8 +10,8 @@ android {
         applicationId = "dev.braindump.app"
         minSdk = 33
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
     }
 
     // Bu bilgisayardaki ortak imza. Değişirse telefondaki uygulama güncellenemez.

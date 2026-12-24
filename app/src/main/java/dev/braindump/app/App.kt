@@ -30,6 +30,9 @@ class App : Application() {
     /** Ekran kapalıyken biten arama, dönünce yeniden iletilir. */
     @Volatile var searchResult: JSONObject? = null
 
+    /** Ekran kapalıyken gelen soru cevabı da öyle. */
+    @Volatile var askResult: JSONObject? = null
+
     /** Ekran açıkken haberleri ona iletir. */
     @Volatile var listener: ((String, JSONObject) -> Unit)? = null
     fun tell(name: String, o: JSONObject = JSONObject()) { if (name == "changed") Widget.refresh(this); listener?.invoke(name, o) }
@@ -109,16 +112,29 @@ class App : Application() {
     /** Hesapta açık modelleri tazeler; olmazsa eldeki liste kalır. */
     private fun refreshModels() = Thread { runCatching { models.save(RealHttp.models(auth.access())) }.onSuccess { tell("models") } }.start()
 
-    private fun search(q: String) = Thread {
-        val o = JSONObject().put("q", q)
-        try { o.put("ids", org.json.JSONArray(organizer.search(q))) } catch (e: AiProblem) {
-            o.put("error", when (e) {
+    /** Ağ isteğini yapar, aksilik olursa sonuca anlaşılır bir "error" yazar. */
+    private fun fill(o: JSONObject, f: () -> Unit) = o.apply {
+        try { f() } catch (e: AiProblem) {
+            put("error", when (e) {
                 is AiProblem.Offline -> "İnternete ulaşamadım."; is AiProblem.Quota -> "ChatGPT kullanım sınırın dolmuş, sonra dene."
                 is AiProblem.NeedLogin -> "Bunun için önce ChatGPT’ye bağlan."; is AiProblem.Broken -> "ChatGPT’den düzgün bir cevap gelmedi."
             })
-        } catch (e: Exception) { o.put("error", "Arama yapılamadı.") }
+        } catch (e: Exception) { put("error", "Bir aksilik oldu, yeniden dene.") }
+    }
+
+    private fun search(q: String) = Thread {
+        val o = JSONObject().put("q", q)
+        fill(o) { o.put("ids", org.json.JSONArray(organizer.search(q))) }
         searchResult = o
         tell("search", o)
+    }.start()
+
+    /** id: ekranın verdiği numara; geç gelen eski bir cevap yeni sorunun yerine geçmesin. */
+    private fun ask(id: Long, q: String) = Thread {
+        val o = JSONObject().put("id", id)
+        fill(o) { val (text, from) = organizer.answer(q); o.put("text", text).put("ids", org.json.JSONArray(from)) }
+        askResult = o
+        tell("answer", o)
     }.start()
 
     /** Düşünceyi kaydeder ve okutur. clearDraft: yarım yazı buysa silinir, paylaşımda durur. */
@@ -154,6 +170,7 @@ class App : Application() {
             "jobSet" -> db.setJob(id, o.getString("text"), if (o.isNull("due")) null else validDay(o.getString("due")))
             "jobDelete" -> db.deleteJob(id, o.getBoolean("deleted"))
             "thoughtDelete" -> { db.deleteThought(id, o.getBoolean("deleted")); if (!o.getBoolean("deleted")) readSoon() }
+            "ask" -> { askResult = null; ask(id, o.getString("text").also { require(it.isNotBlank()) }) }
             "search" -> search(o.getString("q"))
             "remind" -> remind = o.getString("time").also { require(it.isEmpty() || Reminder.time(it) != null) }
             else -> return null

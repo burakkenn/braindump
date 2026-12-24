@@ -42,6 +42,12 @@ object Prompt {
     private const val SEARCH = VOICE +
         "'aranan' sözü anlamca karşılayan düşüncelerin numaralarını en ilgiliden başlayarak ver, en fazla 20. Kelime benzerliği yetmez, anlamı uymalı. Uyan yoksa boş liste."
 
+    private const val ASK = VOICE +
+        "'soru' kişinin şimdi sana sorduğu sorudur. Onu yalnızca 'dusunceler', 'acik_isler' ve 'hakkinda' içinde yazanlara dayanarak cevapla; genel bilgi ekleme, tahmin etme. " +
+        "cevap: doğrudan cevapla başla, en fazla 3 kısa cümle, numara yazma. Birbiriyle çelişen düşünceler varsa en yenisini esas al ve değiştiğini söyle. " +
+        "Cevap yazdıklarında yoksa bunu açıkça söyle; yakın bir şey varsa onu belirt. Günleri 'bugun'e göre hesapla. " +
+        "dayanak: cevabın gerçekten dayandığı en fazla 5 düşüncenin numarası, en önemlisi başta; yoksa boş liste."
+
     private const val REPLY = VOICE +
         "Kişi 'dusunce'yi yazdı, sen 'cevabin'ı verdin, belki biraz 'konusma' oldu. Şimdi 'karsilik' yazdı. cevap: ona doğrudan karşılık ver, en fazla 4 kısa cümle; seni düzelttiyse kabul et, savunma yapma. " +
         "'isler' bu düşünceden çıkan açık işlerdir. Onlara yalnızca kişinin karşılığı bunu gerektiriyorsa dokun, gerektirmiyorsa üç listeyi de boş bırak. " +
@@ -91,6 +97,10 @@ object Prompt {
         obj("oneriler" to suggestionList()))
 
     fun search(q: String, all: List<Thought>, about: String = "") = Question("arama", SEARCH, base(about).put("aranan", q).put("dusunceler", json(all)), obj("idler" to list(int())))
+
+    fun ask(q: String, all: List<Thought>, jobs: List<OpenJob>, today: LocalDate, about: String = "") = Question("soru", ASK,
+        base(about).put("bugun", today(today)).put("soru", q).put("dusunceler", json(all)).put("acik_isler", JSONArray(jobs.map { JSONObject().put("metin", it.text).put("tarih", it.due ?: JSONObject.NULL) })),
+        obj("cevap" to str(), "dayanak" to list(int())))
 
     fun reply(r: Reply, t: Thought, first: String, talk: List<Pair<String, String?>>, jobs: List<OpenJob>, old: List<Thought>, about: String = "") = Question("karsilik", REPLY,
         base(about).put("bugun", today(dayOf(r.at))).put("dusunce", JSONObject().put("tarih", day(t.at)).put("metin", t.text)).put("cevabin", first)
@@ -151,5 +161,9 @@ object Prompt {
     }
 
     fun parseReview(raw: String, all: Set<Long>) = suggestions(JSONObject(raw).getJSONArray("oneriler"), all, 2, null)
+    fun parseAsk(raw: String, all: Set<Long>): Pair<String, List<Long>> {
+        val o = JSONObject(raw)
+        return o.getString("cevap").trim().take(4000).ifEmpty { throw org.json.JSONException("boş cevap") } to o.getJSONArray("dayanak").longs().filter { it in all }.distinct().take(5)
+    }
     fun parseSearch(raw: String, all: Set<Long>) = JSONObject(raw).getJSONArray("idler").longs().filter { it in all }.distinct().take(20)
 }

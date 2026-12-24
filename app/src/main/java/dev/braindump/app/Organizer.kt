@@ -88,4 +88,11 @@ class Organizer(private val db: Db, private val ai: Ai, private val today: () ->
         if (all.isEmpty()) return emptyList()
         return try { ask(Prompt.search(q, all, db.about)) { Prompt.parseSearch(it, all.map(Thought::id).toSet()) } } catch (e: JSONException) { throw AiProblem.Broken("biçim") }
     }
+
+    /** Soruyu yazılmış düşüncelerden cevaplar: cevap ve dayandığı düşünceler. Soru kaydedilmez. AiProblem fırlatabilir. */
+    fun answer(q: String): Pair<String, List<Long>> {
+        val all = Prompt.context(db.thoughts(), q); val jobs = db.openJobsOf(null)
+        if (all.isEmpty() && jobs.isEmpty()) return "Henüz bir şey yazmadın. Yazdıkça buradan sorabilirsin." to emptyList()
+        return try { ask(Prompt.ask(q, all, jobs, today(), db.about)) { Prompt.parseAsk(it, all.map(Thought::id).toSet()) } } catch (e: JSONException) { throw AiProblem.Broken("biçim") }
+    }
 }

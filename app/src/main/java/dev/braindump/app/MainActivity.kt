@@ -66,7 +66,7 @@ class MainActivity : Activity() {
         app.listener = { n, o -> runOnUiThread { js(n, o); if (n == "changed") askNotify() } }
         val away = leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 5 * 60_000
         js(if (away) "fresh" else "changed", JSONObject())
-        app.searchResult?.let { js("search", it) }
+        app.searchResult?.let { js("search", it) }; app.askResult?.let { js("answer", it) }
         app.opened()
     }
 

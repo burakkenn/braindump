@@ -73,6 +73,8 @@ Uygulama kapanıp açıldığında ya da 5 dakika arka planda kaldığında ekra
 
 **Örüntüler.** Günün ilk açılışında, son bakıştan beri en az 3 yeni düşünce varsa arka planda bütününe bakılır ve en fazla 2 öneri eklenir. Unutulmuş fikirler de böyle geri gelir. Kota böylece az harcanır (benim kararım).
 
+**Aynı kutu.** Yazma alanındaki yazı soruya benziyorsa Gönder'in yanında "Bana cevapla" çıkar. ChatGPT yalnızca yazılmış düşüncelere, açık işlere ve Hakkımda yazısına bakarak cevaplar, dayandığı düşünceleri altında gösterir. Soru düşünce olarak kaydedilmez; saklamak isteyen Gönder'e basar. Cevap gelmezse soru yazma alanında kalır.
+
 **Arama.** Yazdıkça kelimeye göre, internetsiz. Altındaki "Anlamına göre ara" ChatGPT'ye sorar (benim kararım).
 
 **Hatırlatma.** Tarihi olan iş için o günün sabahı 09.00'da bildirim gelir; saat ayarlardan değişir ya da kapatılır (benim kararım).
