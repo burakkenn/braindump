@@ -35,7 +35,7 @@ class App : Application() {
 
     /** Ekran açıkken haberleri ona iletir. */
     @Volatile var listener: ((String, JSONObject) -> Unit)? = null
-    fun tell(name: String, o: JSONObject = JSONObject()) { if (name == "changed") Widget.refresh(this); listener?.invoke(name, o) }
+    fun tell(name: String, o: JSONObject = JSONObject()) { if (name == "changed") Widget.refresh(this); if (name == "changed" || name == "toast") runCatching { Reminder.arm(this) }; listener?.invoke(name, o) }
     fun refreshWidget() = Thread { Widget.refresh(this) }.start()
 
     var remind: String
@@ -75,7 +75,7 @@ class App : Application() {
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
             override fun onActivityDestroyed(a: Activity) {}
         })
-        Reminder.arm(this); UpdateJob.arm(this)
+        runCatching { Reminder.arm(this) }; UpdateJob.arm(this)
     }
 
     fun checkUpdate(gap: Long) = Thread { runCatching { updater.check(gap); if (updater.canAuto) UpdateJob.soon(this) } }.start()
@@ -146,6 +146,8 @@ class App : Application() {
         return new
     }
 
+    private fun remindOf(o: JSONObject): String? = if (o.isNull("remind")) null else o.getString("remind").let { if (it.isEmpty()) it else requireNotNull(clock(it)) }
+
     /** Ekrandan gelen istek. Bilinmeyen ad null döner. */
     fun handle(name: String, o: JSONObject): JSONObject? {
         val id = o.optLong("id")
@@ -167,7 +169,11 @@ class App : Application() {
             "seen" -> { db.seen(); db.meta("weekSeen", "1") }
             "suggestion" -> db.suggestion(id, o.getString("state").also { require(it in setOf("open", "accepted", "rejected")) })
             "jobDone" -> db.jobDone(id, o.getBoolean("done"))
-            "jobSet" -> db.setJob(id, o.getString("text"), if (o.isNull("due")) null else validDay(o.getString("due")))
+            "jobSet" -> {
+                db.setJob(id, o.getString("text"), if (o.isNull("due")) null else validDay(o.getString("due")))
+                if (o.has("remind")) db.setRemind(id, remindOf(o))
+            }
+            "jobRemind" -> db.setRemind(id, remindOf(o))
             "jobDelete" -> db.deleteJob(id, o.getBoolean("deleted"))
             "thoughtDelete" -> { db.deleteThought(id, o.getBoolean("deleted")); if (!o.getBoolean("deleted")) readSoon() }
             "ask" -> { askResult = null; ask(id, o.getString("text").also { require(it.isNotBlank()) }) }
@@ -175,6 +181,7 @@ class App : Application() {
             "remind" -> remind = o.getString("time").also { require(it.isEmpty() || Reminder.time(it) != null) }
             else -> return null
         }
+        if (name.startsWith("job") || name == "suggestion") Reminder.arm(this)
         return JSONObject()
     }
 }

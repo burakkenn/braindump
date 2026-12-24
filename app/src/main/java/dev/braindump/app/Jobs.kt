@@ -14,9 +14,11 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.IBinder
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 private fun manager(c: Context) = c.getSystemService(NotificationManager::class.java)
@@ -46,39 +48,78 @@ class ReadJob : JobService() {
     }
 }
 
-/** Tarihi gelen işleri sabah bildirir. */
+/** Her işi kendi saatinde bildirir. Tek bir alarm hep sıradaki haber için kuruludur. */
 object Reminder {
     fun time(s: String): LocalTime? = runCatching { LocalTime.parse(s) }.getOrNull()
     fun next(now: ZonedDateTime, t: LocalTime): ZonedDateTime = now.with(t).let { if (it.isAfter(now)) it else now.plusDays(1).with(t) }
 
-    fun arm(c: App) {
+    /** İşin haber anı; haber verilmeyecekse null. usual: saati seçilmeyen işlerin saati. */
+    fun event(j: DatedJob, usual: LocalTime?, zone: ZoneId = ZoneId.systemDefault()): Long? =
+        j.snooze ?: (if (j.remind == null) usual else time(j.remind))?.let { LocalDate.parse(j.due).atTime(it).atZone(zone).toInstant().toEpochMilli() }
+
+    /** Sıradaki alarmı kurar; biten, silinen, ertelenen ya da haberi kapatılan işin duran bildirimini kaldırır. */
+    @Synchronized fun arm(c: App) {
+        val usual = time(c.remind); val jobs = c.db.dated(); val coming = jobs.mapNotNull { j -> event(j, usual)?.takeIf { it > j.told }?.let { j.id to it } }.toMap()
+        val live = jobs.filter { event(it, usual) != null }.map { it.id.toInt() }.toSet() - coming.keys.map { it.toInt() }.toSet()
+        manager(c).activeNotifications.filter { it.tag == TAG && it.id !in live }.forEach { manager(c).cancel(TAG, it.id) }
         val alarms = c.getSystemService(AlarmManager::class.java)
         val pi = PendingIntent.getBroadcast(c, 0, Intent(c, ReminderReceiver::class.java).setAction(ACTION), PendingIntent.FLAG_IMMUTABLE)
-        val t = time(c.remind)
-        if (t == null) alarms.cancel(pi)
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next(ZonedDateTime.now(), t).toInstant().toEpochMilli(), pi)
+        val daily = usual?.let { next(ZonedDateTime.now(), it).toInstant().toEpochMilli() } // haftalık özet için her gün bir kez uyanır
+        val at = (coming.values + listOfNotNull(daily)).minOrNull()
+        if (at == null) alarms.cancel(pi)
+        else if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
-    fun show(c: App, today: LocalDate = LocalDate.now()) {
-        val jobs = c.db.jobsDue(today.toString())
-        if (jobs.isEmpty()) return
-        manager(c).createNotificationChannel(NotificationChannel("sabah", "Sabah hatırlatması", NotificationManager.IMPORTANCE_DEFAULT))
-        manager(c).notify(2, Notification.Builder(c, "sabah").setSmallIcon(R.drawable.ic_bildirim).setColor(0xFF1F7378.toInt())
-            .setContentTitle(if (jobs.size == 1) "Bugün yapılacak" else "Bugün ${jobs.size} işin var").setContentText(jobs.joinToString(", "))
-            .setStyle(Notification.BigTextStyle().bigText(jobs.joinToString("\n") { "• $it" })).setContentIntent(opener(c, "is")).setAutoCancel(true).build())
+    /** Saati gelen ve henüz haber verilmeyen işler. Telefon kapalıyken kaçanlar da açılınca gelir. */
+    @Synchronized fun show(c: App, now: Long = System.currentTimeMillis()) {
+        val usual = time(c.remind); val today = Prompt.dayOf(now).toString()
+        for (j in c.db.dated()) {
+            val e = event(j, usual) ?: continue
+            if (e > now || e <= j.told) continue
+            manager(c).deleteNotificationChannel("sabah")
+            manager(c).createNotificationChannel(NotificationChannel(TAG, "İş hatırlatmaları", NotificationManager.IMPORTANCE_HIGH))
+            fun button(name: String, action: String) = Notification.Action.Builder(null, name, PendingIntent.getBroadcast(c, 0,
+                Intent(c, ReminderReceiver::class.java).setAction(action).setData(Uri.parse("is:${j.id}")), PendingIntent.FLAG_IMMUTABLE)).build()
+            manager(c).notify(TAG, j.id.toInt(), Notification.Builder(c, TAG).setSmallIcon(R.drawable.ic_bildirim).setColor(0xFF1F7378.toInt())
+                .setContentTitle(j.text).setContentText(if (j.due < today) "Günü geçmişti" else "Bugün için yazmıştın").setWhen(e).setShowWhen(true)
+                .setContentIntent(opener(c, "is")).setAutoCancel(true)
+                .addAction(button("Bitti", DONE)).addAction(button("1 saat sonra", LATER)).addAction(button("Yarın", TOMORROW)).build())
+            c.db.told(j.id, now)
+        }
     }
 
-    const val ACTION = "dev.braindump.app.SABAH"
+    /** Bildirimdeki düğmeler. İş bu arada bittiyse ya da silindiyse yalnızca bildirim kalkar. */
+    fun act(c: App, action: String, id: Long, now: Long = System.currentTimeMillis()) {
+        val j = c.db.dated().firstOrNull { it.id == id }
+        if (j != null) when (action) {
+            DONE -> c.db.jobDone(id, true, now)
+            LATER -> c.db.snooze(id, now + 60 * 60_000)
+            TOMORROW -> { c.db.setJob(id, j.text, Prompt.dayOf(now).plusDays(1).toString(), now); if (j.remind == null) c.db.setRemind(id, c.remind.ifEmpty { "09:00" }, now) }
+        }
+        manager(c).cancel(TAG, id.toInt())
+        c.tell("changed")
+    }
+
+    private const val TAG = "is"
+    const val ACTION = "dev.braindump.app.HABER"
+    const val DONE = "dev.braindump.app.BITTI"
+    const val LATER = "dev.braindump.app.SONRA"
+    const val TOMORROW = "dev.braindump.app.YARIN"
 }
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val app = c.applicationContext as App
-        Reminder.arm(app)
-        if (i.action != Reminder.ACTION) return
         val r = goAsync() // kayıtlar meşgulse ana iş parçacığı beklemesin
-        if (LocalDate.now().dayOfWeek == java.time.DayOfWeek.MONDAY && app.auth.signedIn) runCatching { ReadJob.now(app) } // haftalık özet uygulama açılmadan hazır olsun
-        Thread { try { Reminder.show(app) } finally { r?.finish() } }.start()
+        if (i.action == Reminder.ACTION && LocalDate.now().dayOfWeek == java.time.DayOfWeek.MONDAY && app.auth.signedIn) runCatching { ReadJob.now(app) } // haftalık özet uygulama açılmadan hazır olsun
+        Thread {
+            try {
+                val id = i.data?.schemeSpecificPart?.toLongOrNull()
+                if (id != null && i.action in setOf(Reminder.DONE, Reminder.LATER, Reminder.TOMORROW)) Reminder.act(app, i.action!!, id)
+                else try { Reminder.show(app) } finally { Reminder.arm(app) }
+            } finally { r?.finish() }
+        }.start()
     }
 }
 

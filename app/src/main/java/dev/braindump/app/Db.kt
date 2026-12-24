@@ -13,9 +13,13 @@ import java.util.UUID
 /** extra: kişinin bu düşünceye sonradan yazdığı karşılıklar. */
 data class Thought(val id: Long, val text: String, val at: Long, val state: String, val topics: List<String>, val extra: String = "") { val size get() = text.length + extra.length }
 data class Reply(val id: Long, val thought: Long, val me: String, val at: Long)
-data class OpenJob(val id: Long, val text: String, val due: String?, val at: Long)
+/** remind: haber saati "SS:DD"; null henüz seçilmedi, boş "haber verme" demektir. */
+data class OpenJob(val id: Long, val text: String, val due: String?, val at: Long, val remind: String? = null)
+/** Günü belli açık iş. snooze: ertelendiği an. told: bu ana kadarki haberler verildi ya da geçersiz. */
+data class DatedJob(val id: Long, val text: String, val due: String, val remind: String?, val snooze: Long?, val told: Long)
 data class ReplyAnswer(val reply: String, val changed: List<OpenJob>, val removed: List<Long>, val added: List<NewJob>)
-data class NewJob(val text: String, val due: String?)
+/** times: önerilen haber saatleri ve kısa nedenleri. */
+data class NewJob(val text: String, val due: String?, val remind: String? = null, val times: List<Pair<String, String>> = emptyList())
 data class NewLink(val id: Long, val reason: String)
 data class NewSuggestion(val text: String, val reason: String, val job: String, val sources: List<Long>)
 data class Answer(val reply: String, val topics: List<String>, val jobs: List<NewJob>, val links: List<NewLink>, val suggestions: List<NewSuggestion>)
@@ -39,19 +43,24 @@ const val MAX_TEXT = 20_000
 const val MAX_ABOUT = 10_000
 
 /** Silinen kayıtlar "Geri al" için kısa süre saklanır, sonra tamamen kaldırılır. */
-class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, name, null, 2) {
+class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, name, null, 3) {
 
     override fun onCreate(d: SQLiteDatabase) {
         d.execSQL("CREATE TABLE thoughts(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, text TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, reply TEXT, topics TEXT NOT NULL DEFAULT '[]', deleted INTEGER)")
-        d.execSQL("CREATE TABLE jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, text TEXT NOT NULL, due TEXT, done INTEGER, thought INTEGER, at INTEGER NOT NULL, deleted INTEGER)")
+        d.execSQL("CREATE TABLE jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, text TEXT NOT NULL, due TEXT, done INTEGER, thought INTEGER, at INTEGER NOT NULL, deleted INTEGER, remind TEXT, times TEXT NOT NULL DEFAULT '[]', snooze INTEGER, told INTEGER NOT NULL DEFAULT 0)")
         d.execSQL("CREATE TABLE links(a INTEGER NOT NULL, b INTEGER NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(a, b))")
         d.execSQL("CREATE TABLE suggestions(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, text TEXT NOT NULL, reason TEXT NOT NULL, job TEXT NOT NULL, sources TEXT NOT NULL, state TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, job_id INTEGER, at INTEGER NOT NULL)")
         d.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
         d.execSQL(REPLIES)
     }
 
-    /** 1 → 2: karşılıklar tablosu eklendi, eskilere dokunulmaz. */
-    override fun onUpgrade(d: SQLiteDatabase, from: Int, to: Int) { check(from == 1 && to == 2) { "Bilinmeyen sürüm $from → $to" }; d.execSQL(REPLIES) }
+    /** 1 → 2: karşılıklar tablosu. 2 → 3: işlerin haber saati. Eski kayıtlara dokunulmaz. */
+    override fun onUpgrade(d: SQLiteDatabase, from: Int, to: Int) {
+        check(from in 1..2 && to == 3) { "Bilinmeyen sürüm $from → $to" }
+        if (from < 2) d.execSQL(REPLIES)
+        for (c in listOf("remind TEXT", "times TEXT NOT NULL DEFAULT '[]'", "snooze INTEGER", "told INTEGER NOT NULL DEFAULT 0")) d.execSQL("ALTER TABLE jobs ADD COLUMN $c")
+        d.execSQL("UPDATE jobs SET told=${System.currentTimeMillis()}") // geçmişte kalanlar güncellemeden sonra topluca gelmesin
+    }
 
     private fun <T> rows(sql: String, vararg args: Any?, f: (Cursor) -> T): List<T> =
         readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
@@ -98,18 +107,25 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
     /** Bu karşılıktan önce konuşulanlar: (kişi, ChatGPT). */
     fun talk(thought: Long, before: Long): List<Pair<String, String?>> = rows("SELECT me,ai FROM replies WHERE thought=? AND id<? ORDER BY id DESC LIMIT 20", thought, before) { it.getString(0) to it.str(1) }.reversed()
     fun replyOf(thought: Long): String? = rows("SELECT reply FROM thoughts WHERE id=?", thought) { it.str(0) }.firstOrNull()
-    fun openJobsOf(thought: Long?): List<OpenJob> = rows("SELECT id,text,due,at FROM jobs WHERE done IS NULL AND deleted IS NULL" + (if (thought != null) " AND thought=$thought" else "") + " ORDER BY id") { OpenJob(it.getLong(0), it.getString(1), it.str(2), it.getLong(3)) }
+    fun openJobsOf(thought: Long?): List<OpenJob> = rows("SELECT id,text,due,at,remind FROM jobs WHERE done IS NULL AND deleted IS NULL" + (if (thought != null) " AND thought=$thought" else "") + " ORDER BY id") { OpenJob(it.getLong(0), it.getString(1), it.str(2), it.getLong(3), it.str(4)) }
 
     /** Cevabı bir kez işler. Yalnızca o düşünceden çıkan açık işlere dokunur; ne yaptığını kaydeder.
-     *  asked: ChatGPT'ye gösterilen işler. Bu arada elle değiştirilmiş işe dokunulmaz. */
+     *  asked: ChatGPT'ye gösterilen işler. Bu arada elle değiştirilmiş işe ya da elle seçilmiş saate dokunulmaz. */
     fun applyReply(r: Reply, a: ReplyAnswer, asked: List<OpenJob>, now: Long = System.currentTimeMillis()): Boolean = tx {
         if (thoughts().none { it.id == r.thought }) return@tx false
         val did = JSONArray()
         fun note(kind: String, text: String, due: String?) = did.put(JSONObject().put("k", kind).put("text", text).put("due", due ?: JSONObject.NULL))
         if (update("replies", values("state" to "done", "ai" to a.reply), "id=? AND state<>'done'", arrayOf("${r.id}")) == 0) return@tx false
-        val mine = openJobsOf(r.thought).filter { it in asked }.associateBy { it.id }
+        val shown = asked.associateBy { it.id }
+        val mine = openJobsOf(r.thought).filter { shown[it.id]?.copy(remind = it.remind) == it }.associateBy { it.id }
         for (id in a.removed) mine[id]?.let { deleteJob(id, true, now); note("del", it.text, it.due) }
-        for (j in a.changed) mine[j.id]?.takeIf { j.id !in a.removed && (it.text != j.text || it.due != j.due) }?.let { setJob(j.id, j.text, j.due); note("fix", j.text, j.due) }
+        for (j in a.changed) {
+            val old = mine[j.id]?.takeIf { j.id !in a.removed } ?: continue
+            val remind = if (old.remind == shown[j.id]?.remind) j.remind else old.remind
+            if (old.text == j.text && old.due == j.due && old.remind == remind) continue
+            setJob(j.id, j.text, j.due, now); if (old.remind != remind) setRemind(j.id, remind, now)
+            note("fix", j.text, j.due)
+        }
         for (j in addJobs(a.added, r.thought, now)) note("add", j.text, j.due)
         update("replies", values("did" to did), "id=?", arrayOf("${r.id}"))
         true
@@ -145,12 +161,12 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
         true
     }
 
-    /** Aynı iş iki kez yazılmaz; tarihleri farklıysa iki ayrı iştir. Eklenenleri verir. */
+    /** Aynı iş iki kez yazılmaz; tarihleri ya da istenen haber saatleri farklıysa iki ayrı iştir. Eklenenleri verir. */
     private fun SQLiteDatabase.addJobs(jobs: List<NewJob>, thought: Long, now: Long): List<NewJob> {
-        val open = openJobsOf(null).map { plain(it.text) to it.due }.toMutableList()
+        val open = openJobsOf(null).map { Triple(plain(it.text), it.due, it.remind) }.toMutableList()
         return jobs.filter { j ->
-            (open.none { (t, due) -> t == plain(j.text) && (due == null || j.due == null || due == j.due) } && open.add(plain(j.text) to j.due))
-                .also { if (it) insertOrThrow("jobs", null, values("uid" to uid(), "text" to j.text, "due" to j.due, "thought" to thought, "at" to now)) }
+            (open.none { (t, due, remind) -> t == plain(j.text) && (due == null || j.due == null || due == j.due) && (remind == null || j.remind == null || remind == j.remind) } && open.add(Triple(plain(j.text), j.due, j.remind)))
+                .also { if (it) insertOrThrow("jobs", null, values("uid" to uid(), "text" to j.text, "due" to j.due, "thought" to thought, "at" to now, "remind" to j.remind, "times" to times(j.times), "told" to now)) }
         }
     }
 
@@ -176,7 +192,7 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
         val (old, job, jobId) = rows("SELECT state,job,job_id FROM suggestions WHERE id=?", id) { Triple(it.getString(0), it.getString(1), it.num(2)) }.firstOrNull() ?: return@tx
         if (old == state) return@tx
         if (old == "accepted" && jobId != null) delete("jobs", "id=?", arrayOf("$jobId"))
-        val new = if (state == "accepted") insertOrThrow("jobs", null, values("uid" to uid(), "text" to job, "at" to now)) else null
+        val new = if (state == "accepted") insertOrThrow("jobs", null, values("uid" to uid(), "text" to job, "at" to now, "told" to now)) else null
         update("suggestions", values("state" to state, "job_id" to new), "id=?", arrayOf("$id"))
     }
 
@@ -185,9 +201,19 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
 
     // İşler
     fun openJobs(): List<String> = rows("SELECT text FROM jobs WHERE done IS NULL AND deleted IS NULL ORDER BY id") { it.getString(0) }
-    fun jobsDue(day: String): List<String> = rows("SELECT text FROM jobs WHERE done IS NULL AND deleted IS NULL AND due=? ORDER BY id", day) { it.getString(0) }
+    fun dated(): List<DatedJob> = rows("SELECT id,text,due,remind,snooze,told FROM jobs WHERE done IS NULL AND deleted IS NULL AND due IS NOT NULL ORDER BY id") { DatedJob(it.getLong(0), it.getString(1), it.getString(2), it.str(3), it.num(4), it.getLong(5)) }
+    fun told(id: Long, now: Long) { writableDatabase.update("jobs", values("told" to now), "id=?", arrayOf("$id")) }
+    fun snooze(id: Long, until: Long) { writableDatabase.update("jobs", values("snooze" to until), "id=?", arrayOf("$id")) }
+    /** Saat değişince eski erteleme düşer; geçmiş bir saat seçildiyse hemen haber verilmez. */
+    fun setRemind(id: Long, remind: String?, now: Long = System.currentTimeMillis()) = tx {
+        if (rows("SELECT remind FROM jobs WHERE id=?", id) { it.str(0) }.firstOrNull() != remind) update("jobs", values("remind" to remind, "snooze" to null, "told" to now), "id=?", arrayOf("$id")); Unit
+    }
+    private fun times(l: List<Pair<String, String>>) = JSONArray(l.map { (t, why) -> JSONArray(listOf(t, why)) })
     fun openDated(): Int = rows("SELECT id FROM jobs WHERE done IS NULL AND deleted IS NULL AND due IS NOT NULL") { 1 }.size
-    fun setJob(id: Long, text: String, due: String?) { writableDatabase.update("jobs", values("text" to text, "due" to due), "id=?", arrayOf("$id")) }
+    fun setJob(id: Long, text: String, due: String?, now: Long = System.currentTimeMillis()) = tx {
+        if (rows("SELECT due FROM jobs WHERE id=?", id) { it.str(0) }.firstOrNull() != due) update("jobs", values("due" to due, "snooze" to null, "told" to now), "id=?", arrayOf("$id"))
+        update("jobs", values("text" to text), "id=?", arrayOf("$id")); Unit
+    }
     fun jobDone(id: Long, done: Boolean, now: Long = System.currentTimeMillis()) { writableDatabase.update("jobs", values("done" to if (done) now else null), "id=?", arrayOf("$id")) }
     fun deleteJob(id: Long, deleted: Boolean, now: Long = System.currentTimeMillis()) { writableDatabase.update("jobs", values("deleted" to if (deleted) now else null), "id=?", arrayOf("$id")) }
 
@@ -196,8 +222,8 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
         .put("thoughts", JSONArray(rows("SELECT id,text,at,state,reply FROM thoughts WHERE deleted IS NULL ORDER BY at DESC, id DESC") {
             JSONObject().put("id", it.getLong(0)).put("text", it.getString(1)).put("at", it.getLong(2)).put("state", it.getString(3)).put("reply", it.str(4) ?: JSONObject.NULL)
         }))
-        .put("jobs", JSONArray(rows("SELECT id,text,due,done,thought,at FROM jobs WHERE deleted IS NULL AND (done IS NULL OR done>=?) ORDER BY due IS NULL, due, id DESC", todayStart) {
-            JSONObject().put("id", it.getLong(0)).put("text", it.getString(1)).put("due", it.str(2) ?: JSONObject.NULL).put("done", !it.isNull(3)).put("thought", it.num(4) ?: JSONObject.NULL).put("at", it.getLong(5))
+        .put("jobs", JSONArray(rows("SELECT id,text,due,done,thought,at,remind,times FROM jobs WHERE deleted IS NULL AND (done IS NULL OR done>=?) ORDER BY due IS NULL, due, remind IS NULL OR remind='', remind, id DESC", todayStart) {
+            JSONObject().put("id", it.getLong(0)).put("text", it.getString(1)).put("due", it.str(2) ?: JSONObject.NULL).put("done", !it.isNull(3)).put("thought", it.num(4) ?: JSONObject.NULL).put("at", it.getLong(5)).put("remind", it.str(6) ?: JSONObject.NULL).put("times", JSONArray(it.getString(7)))
         }))
         .put("talk", JSONArray(rows("SELECT id,thought,me,ai,did,state FROM replies WHERE thought IN (SELECT id FROM thoughts WHERE deleted IS NULL) ORDER BY id") {
             JSONObject().put("id", it.getLong(0)).put("thought", it.getLong(1)).put("me", it.getString(2)).put("ai", it.str(3) ?: JSONObject.NULL).put("did", JSONArray(it.getString(4))).put("state", it.getString(5))
@@ -217,8 +243,8 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
             .put("thoughts", list(rows("SELECT uid,text,at,state,reply,topics FROM thoughts WHERE deleted IS NULL ORDER BY id") {
                 JSONObject().put("uid", it.getString(0)).put("text", it.getString(1)).put("at", it.getLong(2)).put("state", it.getString(3)).put("reply", it.str(4)).put("topics", JSONArray(it.getString(5)))
             }))
-            .put("jobs", list(rows("SELECT uid,text,due,done,thought,at FROM jobs WHERE deleted IS NULL ORDER BY id") {
-                JSONObject().put("uid", it.getString(0)).put("text", it.getString(1)).put("due", it.str(2)).put("done", it.num(3)).put("thought", uids[it.num(4)]).put("at", it.getLong(5))
+            .put("jobs", list(rows("SELECT uid,text,due,done,thought,at,remind,times,snooze FROM jobs WHERE deleted IS NULL ORDER BY id") {
+                JSONObject().put("uid", it.getString(0)).put("text", it.getString(1)).put("due", it.str(2)).put("done", it.num(3)).put("thought", uids[it.num(4)]).put("at", it.getLong(5)).put("remind", it.str(6)).put("times", JSONArray(it.getString(7))).put("snooze", it.num(8))
             }))
             .put("replies", list(rows("SELECT uid,thought,me,ai,did,state,at FROM replies ORDER BY id") {
                 uids[it.getLong(1)]?.let { t -> JSONObject().put("uid", it.getString(0)).put("thought", t).put("me", it.getString(2)).put("ai", it.str(3)).put("did", JSONArray(it.getString(4))).put("state", it.getString(5)).put("at", it.getLong(6)) }
@@ -252,7 +278,8 @@ class Db(ctx: Context, name: String? = "braindump.db") : SQLiteOpenHelper(ctx, n
         }
         for (x in o.getJSONArray("jobs").objects()) {
             val u = x.getString("uid"); val old = j[u]
-            if (old == null) j[u] = insertOrThrow("jobs", null, values("uid" to u, "text" to x.getString("text"), "due" to x.text("due")?.let(::validDay), "done" to x.long("done"), "thought" to x.text("thought")?.let(t::get), "at" to x.getLong("at"))).also { added++ }
+            if (old == null) j[u] = insertOrThrow("jobs", null, values("uid" to u, "text" to x.getString("text"), "due" to x.text("due")?.let(::validDay), "done" to x.long("done"), "thought" to x.text("thought")?.let(t::get), "at" to x.getLong("at"),
+                "remind" to x.text("remind")?.let { r -> if (r.isEmpty()) r else clock(r) }, "times" to times(x.optJSONArray("times")?.let { l -> (0 until l.length()).map { l.getJSONArray(it) }.mapNotNull { p -> clock(p.getString(0))?.let { c -> c to p.getString(1) } } }.orEmpty()), "snooze" to x.long("snooze"), "told" to System.currentTimeMillis())).also { added++ } // 1.6 ve öncesinin yedeğinde saat yoktur
             else update("jobs", values("deleted" to null), "id=? AND deleted IS NOT NULL", arrayOf("$old"))
         }
         val known = ids("replies")

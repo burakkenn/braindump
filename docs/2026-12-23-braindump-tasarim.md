@@ -77,7 +77,7 @@ Uygulama kapanıp açıldığında ya da 5 dakika arka planda kaldığında ekra
 
 **Arama.** Yazdıkça kelimeye göre, internetsiz. Altındaki "Anlamına göre ara" ChatGPT'ye sorar (benim kararım).
 
-**Hatırlatma.** Tarihi olan iş için o günün sabahı 09.00'da bildirim gelir; saat ayarlardan değişir ya da kapatılır (benim kararım).
+**Hatırlatma.** Günü belli olan her iş için ChatGPT üç saat önerir, uygulama cevabın altında tek tek sorar: öneri, başka saat ya da haber verme. Seçilmeyenler Yapılacaklar'daki kartta bekler ve günü gelince olağan saatte (09.00, ayarlardan değişir ya da kapatılır) haber verir. Her iş ayrı bildirimdir; düğmeleri Bitti, 1 saat sonra ve Yarın. Kişi düşüncesinde saat söylediyse sorulmaz. Telefon kapalıyken kaçan bildirim açılınca gelir (kullanıcı 2026-12-24'te istedi, önizlemesi `docs/bildirim`).
 
 ## Ters giden durumlar
 

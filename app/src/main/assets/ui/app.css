@@ -106,3 +106,10 @@ dialog .rq .go{background:var(--ink);color:var(--bg)}dialog .rq .go:disabled{opa
 #w .foot{gap:10px;flex-wrap:wrap}#ask{min-height:54px;padding:0 20px;border-radius:27px;background:var(--dc);color:#0b2a33;font-weight:600}
 .src b{font-weight:500;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.src small{margin-top:3px}.did.src svg{color:var(--sub)}
 #r .did.src{margin-top:20px}#r .did.src button:first-child{border-top:1px solid var(--ln)}
+/* saat sorusu */
+.soru{margin:14px 3px 3px;padding:16px;border-radius:24px;background:#ffffff1c}.soru .kim{display:flex;justify-content:space-between;gap:10px;color:var(--sub);font-size:15px}.soru h3{margin:3px 0 12px;font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.015em}
+.sec3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sec3 button{min-height:70px;padding:10px 4px;border-radius:20px;background:#ffffff21;text-align:center}.sec3 b{display:block;font-size:21px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.sec3 small{display:block;font-size:13px;text-wrap:balance;line-height:1.2;color:var(--sub);margin-top:2px}
+.sec3 button:first-child{background:var(--is);color:#231a00}.sec3 button:first-child small{color:#4a3900}
+.alt2{display:flex;justify-content:space-between;gap:8px;margin:4px 2px -8px}.alt2 button{min-height:48px;padding:0 4px;font-weight:500;color:var(--sub);text-decoration:underline;text-underline-offset:4px}
+.kendi{display:flex;gap:8px}.kendi .fld{margin:0;flex:1}.kendi button{min-height:54px;padding:0 20px;border-radius:27px;background:var(--is);color:#231a00;font-weight:600}
+#r .sonuc{margin-top:12px}.sonuc svg{color:var(--is)}dialog .soru{margin:14px 0 0}.wk.ask svg{color:var(--is)}.wk.ask{margin-bottom:4px}#jh:empty{display:none}

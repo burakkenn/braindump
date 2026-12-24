@@ -13,7 +13,7 @@ fun newDb() = Db(RuntimeEnvironment.getApplication(), null)
 val DAY: LocalDate = LocalDate.parse("2026-12-23")
 fun answer(jobs: List<NewJob> = emptyList(), links: List<NewLink> = emptyList(), s: List<NewSuggestion> = emptyList()) = Answer("Tamam.", listOf("Ev"), jobs, links, s)
 fun raw(job: String? = null, due: String? = null, link: Long? = null, sources: List<Long>? = null) = JSONObject().put("cevap", "Anladım.").put("konular", JSONArray(listOf("Spor")))
-    .put("isler", JSONArray().apply { job?.let { put(JSONObject().put("metin", it).put("tarih", due ?: JSONObject.NULL)) } })
+    .put("isler", JSONArray().apply { job?.let { put(JSONObject().put("metin", it).put("tarih", due ?: JSONObject.NULL).put("haber", JSONObject.NULL).put("saatler", JSONArray())) } })
     .put("baglar", JSONArray().apply { link?.let { put(JSONObject().put("id", it).put("neden", "İkisi de akşam.")) } })
     .put("oneriler", JSONArray().apply { sources?.let { put(JSONObject().put("metin", "Sabah dene.").put("neden", "Yazmıştın.").put("is", "Sabah spor").put("dayanak", JSONArray(it))) } }).toString()
 
@@ -102,6 +102,20 @@ class DbTest {
         assertTrue(runCatching { b.about = "x".repeat(MAX_ABOUT + 1) }.isFailure); o.remove("about"); assertEquals(0, newDb().import(o))
     }
 
+    @Test fun sameJobAtTwoTimesIsTwoJobsAndSnoozeIsBackedUp() {
+        db.apply(db.addThought("a"), answer(listOf(NewJob("İlaç al", "2026-12-24", "08:00"), NewJob("İlaç al", "2026-12-24", "20:00"), NewJob("ilaç al", "2026-12-24", "20:00"), NewJob("İlaç al", "2026-12-24")))); assertEquals(listOf("08:00", "20:00"), db.dated().map { it.remind })
+        db.snooze(db.dated()[0].id, 9_000_000_000_000); val n = newDb(); n.import(JSONObject(db.export().toString())); assertEquals(listOf(9_000_000_000_000, null), n.dated().map { it.snooze })
+    }
+
+    @Test fun remindTimesAreKeptAndBackedUp() {
+        val a = db.addThought("a"); db.apply(a, answer(listOf(NewJob("Dişçi", "2026-12-24", null, listOf("14:00" to "1 saat önce")), NewJob("Kargo", "2026-12-24", "16:30"), NewJob("Kira", "2026-12-24", "")))); val asked = db.openJobsOf(a); val (d, k, r) = asked
+        val o = JSONObject(db.export().toString()); val n = newDb(); n.import(o); assertEquals(listOf(null, "16:30", ""), n.dated().map { it.remind }); assertTrue(n.dated().all { it.told > 0 }); assertEquals("14:00", n.state(0).getJSONArray("jobs").objects().first { it.getString("text") == "Dişçi" }.getJSONArray("times").getJSONArray(0).getString(0))
+        o.getJSONArray("jobs").objects().forEach { it.remove("remind"); it.remove("times") }; val e = newDb(); e.import(o); assertEquals(listOf(null, null, null), e.dated().map { it.remind })
+        // ChatGPT cevaplarken elle seçilen saat kalır, metin düzeltmesi yine işlenir
+        db.addReply(a, "düzelt"); db.setRemind(d.id, "13:00"); assertTrue(db.applyReply(db.pendingReplies().single(), ReplyAnswer("Tamam", listOf(d.copy(text = "Diş hekimi", remind = "10:00"), k.copy(remind = "18:00"), r), emptyList(), emptyList()), asked))
+        assertEquals(listOf("Diş hekimi" to "13:00", "Kargo" to "18:00", "Kira" to ""), db.dated().map { it.text to it.remind }); assertEquals(2, db.state(0).getJSONArray("talk").getJSONObject(0).getJSONArray("did").length())
+    }
+
     @Test fun oldRecordsSurviveTheUpdate() {
         val c = RuntimeEnvironment.getApplication(); val f = c.getDatabasePath("eski.db"); f.parentFile!!.mkdirs()
         // 1.3 sürümünün kayıt dosyası, birebir
@@ -113,6 +127,9 @@ class DbTest {
             d.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
             d.execSQL("INSERT INTO thoughts(uid,text,at,state,reply) VALUES('u1','Eski düşünce',5,'done','Anladım.')"); d.execSQL("INSERT INTO jobs(uid,text,thought,at) VALUES('j1','Eski iş',1,5)"); d.execSQL("INSERT INTO meta VALUES('about','Ben')"); d.version = 1
         }
+        // 1.6 sürümünün işler tablosu, birebir
+        val g = c.getDatabasePath("orta.db"); f.copyTo(g); android.database.sqlite.SQLiteDatabase.openDatabase(g.path, null, 0).use { d -> d.execSQL("CREATE TABLE replies(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, thought INTEGER NOT NULL, me TEXT NOT NULL, ai TEXT, did TEXT NOT NULL DEFAULT '[]', state TEXT NOT NULL, at INTEGER NOT NULL)"); d.execSQL("UPDATE jobs SET due='2026-01-05'"); d.version = 2 }
+        Db(c, "orta.db").use { d -> val j = d.dated().single(); assertEquals("Eski iş" to null, j.text to j.remind); assertTrue("eski iş güncellemede haber verirdi", j.told > System.currentTimeMillis() - 60_000); assertEquals(0, d.state(0).getJSONArray("jobs").getJSONObject(0).getJSONArray("times").length()) }
         repeat(2) { Db(c, "eski.db").use { d -> assertEquals("Eski düşünce", d.thoughts().single().text); assertEquals(listOf("Eski iş"), d.openJobs()); assertEquals("Ben", d.about); d.addReply(1, "karşılık"); assertEquals(it + 1, d.pendingReplies().size) } }
     }
 
@@ -164,6 +181,15 @@ class DbTest {
 class PromptTest {
     private fun t(id: Long, s: String) = Thought(id, s, id * 1000, "done", emptyList())
 
+    @Test fun remindTimesAreChecked() {
+        fun job(due: String?, ask: String?, vararg t: String) = JSONObject().put("metin", "iş").put("tarih", due ?: JSONObject.NULL).put("haber", ask ?: JSONObject.NULL).put("saatler", JSONArray(t.map { JSONObject().put("saat", it).put("neden", " sabah ") }))
+        fun read(j: JSONObject) = Prompt.parse(JSONObject(raw()).put("isler", JSONArray(listOf(j))).toString(), emptySet(), DAY).jobs.single()
+        assertEquals(listOf("09:00" to "sabah", "14:30" to "sabah", "18:00" to "sabah"), read(job("2026-12-24", null, "9:00", "25:00", "14.30", "09:00", "öğlen", "18:00", "20:00")).times)
+        assertEquals(listOf("08:15", "", null, null), listOf("8:15", "Yok", "akşam", null).map { read(job("2026-12-24", it)).remind }); assertEquals(NewJob("iş", null), read(job(null, "08:15", "09:00")))
+        val jobs = listOf(OpenJob(1, "a", "2026-12-25", 0, "09:00")); fun fix(h: String) = Prompt.parseReply("""{"cevap":"c","degisen":[{"id":1,"metin":"a","tarih":"2026-12-25","haber":$h}],"silinen":[],"yeni":[]}""", jobs, DAY).changed.single().remind
+        assertEquals(listOf("09:00", "11:00", "", "09:00"), listOf("null", "\"11:00\"", "\"yok\"", "\"x\"").map(::fix)); assertNull(clock("24:00")); assertNull(clock("9"))
+    }
+
     @Test fun keepsValidParts() {
         val a = Prompt.parse(raw("Fiyat sor", "2026-12-25", 1, listOf(1, 5)), setOf(1), DAY)
         assertEquals(NewJob("Fiyat sor", "2026-12-25"), a.jobs.single()); assertEquals(1L, a.links.single().id); assertEquals(listOf(1L), a.suggestions.single().sources)
@@ -177,7 +203,7 @@ class PromptTest {
 
     @Test fun replyKeepsOldDateWhenNewOneIsBad() {
         val jobs = listOf(OpenJob(1, "a", "2026-12-25", 0), OpenJob(2, "b", "2026-12-25", 0), OpenJob(3, "c", "2026-12-25", 0))
-        val a = Prompt.parseReply("""{"cevap":"Tamam","degisen":[{"id":1,"metin":"a2","tarih":"cuma"},{"id":2,"metin":"b","tarih":null},{"id":3,"metin":" ","tarih":null},{"id":9,"metin":"z","tarih":null}],"silinen":[3,9],"yeni":[{"metin":"d","tarih":"2020-01-01"}]}""", jobs, DAY)
+        val a = Prompt.parseReply("""{"cevap":"Tamam","degisen":[{"id":1,"metin":"a2","tarih":"cuma","haber":null},{"id":2,"metin":"b","tarih":null,"haber":null},{"id":3,"metin":" ","tarih":null,"haber":null},{"id":9,"metin":"z","tarih":null,"haber":null}],"silinen":[3,9],"yeni":[{"metin":"d","tarih":"2020-01-01","haber":null,"saatler":[]}]}""", jobs, DAY)
         assertEquals(listOf("a2" to "2026-12-25", "b" to null), a.changed.map { it.text to it.due }); assertEquals(listOf(3L), a.removed); assertEquals(listOf(NewJob("d", null)), a.added)
         assertTrue(runCatching { Prompt.parseReply("""{"cevap":" ","degisen":[],"silinen":[],"yeni":[]}""", jobs, DAY) }.isFailure)
     }
@@ -228,7 +254,7 @@ class OrganizerTest {
 
     @Test fun lateReadingCountsFromTheDayWritten() {
         val monday = java.time.LocalDate.parse("2026-12-14"); db.addThought("Yarın faturayı öde", monday.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
-        answers += raw("Faturayı öde", "2026-12-15"); org.run(); assertEquals(listOf("Faturayı öde"), db.jobsDue("2026-12-15"))
+        answers += raw("Faturayı öde", "2026-12-15"); org.run(); assertEquals(listOf("Faturayı öde" to "2026-12-15"), db.dated().map { it.text to it.due })
     }
 
     @Test fun problemsKeepPending() {

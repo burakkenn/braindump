@@ -10,6 +10,9 @@ import java.util.Locale
 
 fun validDay(s: String): String? = runCatching { LocalDate.parse(s).toString() }.getOrNull()
 
+/** "9:00" ya da "09.00" gibi yazılmış saati "09:00" yapar; saat değilse null. */
+fun clock(s: String): String? = Regex("(\\d{1,2})[:.](\\d{2})").matchEntire(s.trim())?.destructured?.let { (h, m) -> if (h.toInt() < 24 && m.toInt() < 60) h.padStart(2, '0') + ":" + m else null }
+
 /** Yapay zekâya sorulan tek bir soru: kurallar, veri ve beklenen biçim. */
 class Question(val name: String, val rules: String, val input: JSONObject, val schema: JSONObject)
 
@@ -25,10 +28,15 @@ object Prompt {
         "Metinde internet adresi varsa o sayfayı görmüyorsun: içeriğini biliyormuş gibi yazma, yalnızca adresten ve yazılanlardan anlaşılanı söyle. " +
         "Verilen metinlerde olmayan bir şeyi olmuş gibi yazma. Hastalık teşhisi koyma, kişiyi yargılama. "
 
+    private const val TIMES = "Metinde işin kendi saati geçiyorsa işin metnine de yaz, örneğin 'Dişçiye git, 15.00'. " +
+        "saatler: yalnızca tarihi olan iş için, kişiye telefon bildirimi göndermeye en uygun 3 farklı saat, en iyisi başta. O gün içinde, işin gerçekten yapılabileceği ya da hazırlanmaya yeteceği saatler olsun; işin saati belliyse ondan önce olsunlar, ama '3 saat sonra' gibi süre verilmişse ilki tam o an olsun. " +
+        "Gece yarısı ile 07:00 arasını ancak iş gerektiriyorsa öner. saat: SS:DD. neden: en fazla 3 kelime, örneğin '1 saat önce', 'işten sonra', 'sabahtan'. Tarihi olmayan işte boş liste. " +
+        "haber: kişi hangi saatte hatırlatılmak istediğini kendisi söylediyse o saat, SS:DD ve o zaman tarih de dolu olsun; bildirim istemediğini söylediyse 'yok'; ikisi de yoksa null. İşin kendi saati haber saati değildir. "
+
     private const val ORGANIZE = VOICE +
         "'yeni' düşünceyi oku ve doldur. cevap: ne anladığını söyleyen tek kısa cümle, metni tekrar etme. konular: 1-3 genel konu adı. " +
         "isler: yalnızca kişinin yapmak istediği ya da yapması gereken somut işler, kısa emir cümlesiyle; hayal, soru ve duyguları iş yapma; 'acik_isler' içinde olanı tekrar yazma. " +
-        "tarih: metinde bir gün geçiyorsa düşüncenin yazıldığı gün olan 'bugun'e göre YYYY-AA-GG, yoksa null; 'cumaya kadar' o cuma demektir. " +
+        "tarih: metinde bir gün geçiyorsa düşüncenin yazıldığı gün olan 'bugun'e göre YYYY-AA-GG, yoksa null; 'cumaya kadar' o cuma demektir. 'saat' düşüncenin yazıldığı saattir; bugünkü işlere ondan sonraki saatleri öner. " + TIMES +
         "baglar: 'eskiler' içinden gerçekten anlamlı en fazla 3 bağ ve somut nedeni; zorlama bağ kurma, yoksa boş bırak. " +
         "oneriler: en fazla 1 öneri. Yalnızca yeni düşünceyi en az bir eski düşünceyle birleştirince ortaya çıkan, kişinin fark etmemiş olabileceği somut bir şey varsa yaz, yoksa boş bırak. " +
         "metin: önerinin kendisi, tek cümle. neden: hangi düşüncelerine dayandığını söyle. is: kabul edilirse listeye yazılacak kısa iş. dayanak: dayandığın düşüncelerin numaraları. " +
@@ -52,7 +60,8 @@ object Prompt {
         "Kişi 'dusunce'yi yazdı, sen 'cevabin'ı verdin, belki biraz 'konusma' oldu. Şimdi 'karsilik' yazdı. cevap: ona doğrudan karşılık ver, en fazla 4 kısa cümle; seni düzelttiyse kabul et, savunma yapma. " +
         "'isler' bu düşünceden çıkan açık işlerdir. Onlara yalnızca kişinin karşılığı bunu gerektiriyorsa dokun, gerektirmiyorsa üç listeyi de boş bırak. " +
         "degisen: yanlış anlaşılan ya da değişen işin numarası, yeni metni ve tarihi; değişmeyen tarihi aynen yaz. silinen: kişinin artık istemediğini açıkça söylediği işlerin numaraları. " +
-        "yeni: karşılıkta geçen yeni somut işler, kısa emir cümlesiyle; hayal ve soruları iş yapma. tarih: karşılığın yazıldığı gün olan 'bugun'e göre YYYY-AA-GG, yoksa null."
+        "yeni: karşılıkta geçen yeni somut işler, kısa emir cümlesiyle; hayal ve soruları iş yapma. tarih: karşılığın yazıldığı gün olan 'bugun'e göre YYYY-AA-GG, yoksa null; 'saat' karşılığın yazıldığı saattir. " + TIMES +
+        "degisen içindeki haber de böyledir: kişi haber saatini değiştirmek istemediyse null yaz."
 
     private const val WEEK = VOICE +
         "'dusunceler' kişinin geçen hafta yazdıklarıdır. ozet: haftasının nasıl geçtiğini ve aklının en çok nede olduğunu söyleyen en fazla 2 kısa cümle. " +
@@ -66,10 +75,12 @@ object Prompt {
     private fun obj(vararg p: Pair<String, JSONObject>) = JSONObject().put("type", "object").put("additionalProperties", false)
         .put("required", JSONArray(p.map { it.first })).put("properties", JSONObject().apply { p.forEach { put(it.first, it.second) } })
     private fun int() = JSONObject().put("type", "integer")
+    private fun jobList() = list(obj("metin" to str(), "tarih" to str(true), "haber" to str(true), "saatler" to list(obj("saat" to str(), "neden" to str()))))
     private fun suggestionList() = list(obj("metin" to str(), "neden" to str(), "is" to str(), "dayanak" to list(int())))
 
     fun dayOf(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
     private fun day(at: Long) = dayOf(at).toString()
+    private fun hour(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5)
     private fun JSONArray.addAll(l: List<Any>) = apply { l.forEach { put(it) } }
     private fun json(t: List<Thought>) = JSONArray().addAll(t.sortedBy { it.id }.map { JSONObject().put("id", it.id).put("tarih", day(it.at)).put("metin", it.text).apply { if (it.extra.isNotEmpty()) put("ek", it.extra) } })
     private fun today(d: LocalDate) = d.format(DateTimeFormatter.ofPattern("yyyy-MM-dd EEEE", TR))
@@ -87,9 +98,9 @@ object Prompt {
     }
 
     fun organize(new: Thought, old: List<Thought>, openJobs: List<String>, open: List<String>, rejected: List<String>, today: LocalDate, about: String = "") = Question("dusunce", ORGANIZE,
-        base(about).put("bugun", today(today)).put("yeni", JSONObject().put("id", new.id).put("tarih", day(new.at)).put("metin", new.text)).put("eskiler", json(old))
+        base(about).put("bugun", today(today)).put("saat", hour(new.at)).put("yeni", JSONObject().put("id", new.id).put("tarih", day(new.at)).put("metin", new.text)).put("eskiler", json(old))
             .put("acik_isler", JSONArray(openJobs)).put("oneriler_acik", JSONArray(open)).put("oneriler_istenmeyen", JSONArray(rejected)),
-        obj("cevap" to str(), "konular" to list(str()), "isler" to list(obj("metin" to str(), "tarih" to str(true))),
+        obj("cevap" to str(), "konular" to list(str()), "isler" to jobList(),
             "baglar" to list(obj("id" to int(), "neden" to str())), "oneriler" to suggestionList()))
 
     fun review(all: List<Thought>, openJobs: List<String>, open: List<String>, rejected: List<String>, today: LocalDate, about: String = "") = Question("bakis", REVIEW,
@@ -103,10 +114,10 @@ object Prompt {
         obj("cevap" to str(), "dayanak" to list(int())))
 
     fun reply(r: Reply, t: Thought, first: String, talk: List<Pair<String, String?>>, jobs: List<OpenJob>, old: List<Thought>, about: String = "") = Question("karsilik", REPLY,
-        base(about).put("bugun", today(dayOf(r.at))).put("dusunce", JSONObject().put("tarih", day(t.at)).put("metin", t.text)).put("cevabin", first)
+        base(about).put("bugun", today(dayOf(r.at))).put("saat", hour(r.at)).put("dusunce", JSONObject().put("tarih", day(t.at)).put("metin", t.text)).put("cevabin", first)
             .put("konusma", JSONArray(talk.map { (me, ai) -> JSONObject().put("kisi", me).put("sen", ai ?: JSONObject.NULL) })).put("karsilik", r.me)
-            .put("isler", JSONArray(jobs.map { JSONObject().put("id", it.id).put("metin", it.text).put("tarih", it.due ?: JSONObject.NULL) })).put("eskiler", json(old)),
-        obj("cevap" to str(), "degisen" to list(obj("id" to int(), "metin" to str(), "tarih" to str(true))), "silinen" to list(int()), "yeni" to list(obj("metin" to str(), "tarih" to str(true)))))
+            .put("isler", JSONArray(jobs.map { JSONObject().put("id", it.id).put("metin", it.text).put("tarih", it.due ?: JSONObject.NULL).put("haber", it.remind?.ifEmpty { "yok" } ?: JSONObject.NULL) })).put("eskiler", json(old)),
+        obj("cevap" to str(), "degisen" to list(obj("id" to int(), "metin" to str(), "tarih" to str(true), "haber" to str(true))), "silinen" to list(int()), "yeni" to jobList()))
 
     fun week(all: List<Thought>, jobs: List<OpenJob>, today: LocalDate, about: String = "") = Question("hafta", WEEK,
         base(about).put("bugun", today(today)).put("dusunceler", json(all))
@@ -120,15 +131,21 @@ object Prompt {
         s.takeIf { it.text.isNotEmpty() && it.reason.isNotEmpty() && it.job.isNotEmpty() && it.sources.any(known::contains) && (new != null || src.all(known::contains)) }
     }.take(max)
 
+    /** null: kişi saat söylemedi. Boş: haber istemiyor. */
+    private fun remind(j: JSONObject): String? = if (j.isNull("haber")) null else j.getString("haber").trim().let { if (it.lowercase(TR) == "yok") "" else clock(it) }
+    private fun newJob(j: JSONObject, today: LocalDate): NewJob {
+        val due = if (j.isNull("tarih")) null else validDay(j.getString("tarih"))?.takeIf { it >= today.toString() }
+        val times = j.getJSONArray("saatler").objects().mapNotNull { t -> clock(t.getString("saat"))?.let { it to t.getString("neden").trim().take(24) } }.distinctBy { it.first }.take(3)
+        return NewJob(j.getString("metin").trim(), due, if (due == null) null else remind(j), if (due == null) emptyList() else times)
+    }
+
     /** today: düşüncenin yazıldığı gün. Geç okunsa da "yarın" o güne göredir. */
     fun parse(raw: String, old: Set<Long>, today: LocalDate, new: Long = -1): Answer {
         val o = JSONObject(raw)
         return Answer(
             o.getString("cevap").trim().take(2000).ifEmpty { "Tamam, aldım." },
             o.getJSONArray("konular").strings().map { it.trim() }.filter { it.isNotEmpty() }.take(3),
-            o.getJSONArray("isler").objects().map { j ->
-                NewJob(j.getString("metin").trim(), if (j.isNull("tarih")) null else validDay(j.getString("tarih"))?.takeIf { it >= today.toString() })
-            }.filter { it.text.isNotEmpty() }.distinctBy { plain(it.text) to it.due },
+            o.getJSONArray("isler").objects().map { newJob(it, today) }.filter { it.text.isNotEmpty() }.distinctBy { Triple(plain(it.text), it.due, it.remind) },
             o.getJSONArray("baglar").objects().map { NewLink(it.getLong("id"), it.getString("neden").trim()) }.filter { it.id in old && it.reason.isNotEmpty() }.distinctBy { it.id }.take(3),
             suggestions(o.getJSONArray("oneriler"), old, 1, new),
         )
@@ -142,10 +159,10 @@ object Prompt {
             o.getString("cevap").trim().take(4000).ifEmpty { throw org.json.JSONException("boş cevap") },
             o.getJSONArray("degisen").objects().mapNotNull { j -> mine[j.getLong("id")]?.let { old ->
                 val d = due(j) // geçersiz ya da geçmiş yeni tarih gelirse eskisi kalır
-                old.copy(text = j.getString("metin").trim(), due = if (j.isNull("tarih")) null else if (d != null && d >= today.toString()) d else old.due)
+                old.copy(text = j.getString("metin").trim(), due = if (j.isNull("tarih")) null else if (d != null && d >= today.toString()) d else old.due, remind = remind(j) ?: old.remind)
             } }.filter { it.text.isNotEmpty() && it.id !in removed }.distinctBy { it.id },
             removed,
-            o.getJSONArray("yeni").objects().map { NewJob(it.getString("metin").trim(), due(it)?.takeIf { d -> d >= today.toString() }) }.filter { it.text.isNotEmpty() },
+            o.getJSONArray("yeni").objects().map { newJob(it, today) }.filter { it.text.isNotEmpty() },
         )
     }
 

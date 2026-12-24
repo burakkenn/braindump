@@ -25,11 +25,55 @@ class AppTest {
         assertEquals("2026-12-24T09:00+03:00", Reminder.next(ZonedDateTime.parse("2026-12-23T09:00+03:00"), nine).toString())
     }
 
-    @Test fun reminderListsOnlyTodaysOpenJobs() {
-        Reminder.show(app, DAY); assertTrue(shown.isEmpty())
-        app.db.apply(app.db.addThought("a"), answer(listOf(NewJob("bugünkü", "2026-12-23"), NewJob("biten", "2026-12-23"), NewJob("yarınki", "2026-12-24"))))
-        val id = app.db.state(0).getJSONArray("jobs").objects().first { it.getString("text") == "biten" }.getLong("id"); app.db.jobDone(id, true)
-        Reminder.show(app, DAY); assertEquals("bugünkü", shown.single().extras.getCharSequence("android.text").toString())
+    // Haber saatleri
+    private fun ms(s: String) = java.time.LocalDateTime.parse(s).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private val titles get() = shown.map { it.extras.getCharSequence("android.title").toString() }.sorted()
+    private val alarm get() = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.single().triggerAtMs
+    private fun dated(id: Long) = app.db.dated().single { it.id == id }
+    private fun make(vararg j: NewJob, at: String = "2026-12-22T20:00") = app.db.apply(app.db.addThought("a"), answer(j.toList()), ms(at))
+
+    @Test fun everyJobComesAtItsOwnTime() {
+        make(NewJob("dişçi", "2026-12-23", "14:00"), NewJob("kargo", "2026-12-23", "16:30"), NewJob("seçilmeyen", "2026-12-23"), NewJob("istenmeyen", "2026-12-23", ""), NewJob("biten", "2026-12-23", "14:00"), NewJob("yarınki", "2026-12-24", "08:00"), NewJob("tarihsiz", null))
+        app.db.jobDone(app.db.dated().first { it.text == "biten" }.id, true)
+        Reminder.show(app, ms("2026-12-23T08:59")); assertTrue(shown.isEmpty())
+        Reminder.show(app, ms("2026-12-23T09:00")); assertEquals(listOf("seçilmeyen"), titles)
+        Reminder.show(app, ms("2026-12-23T14:00")); assertEquals(listOf("dişçi", "seçilmeyen"), titles)
+        app.getSystemService(NotificationManager::class.java).cancelAll()
+        Reminder.show(app, ms("2026-12-23T14:05")); assertTrue("ikinci kez geldi", shown.isEmpty())
+        Reminder.show(app, ms("2026-12-24T07:00")); assertEquals("telefon kapalıyken kaçan gelmedi", listOf("kargo"), titles)
+    }
+
+    @Test fun passedTimeIsNotAnnouncedAtOnce() {
+        make(NewJob("a", "2026-12-23"), NewJob("b", "2026-12-23", "10:00"), at = "2026-12-23T12:00"); Reminder.show(app, ms("2026-12-23T12:01")); assertTrue(shown.isEmpty())
+        val b = app.db.dated().first { it.text == "b" }.id; app.db.setRemind(b, "11:00", ms("2026-12-23T12:02")); Reminder.show(app, ms("2026-12-23T12:03")); assertTrue(shown.isEmpty())
+        app.db.setRemind(b, "13:00", ms("2026-12-23T12:04")); Reminder.show(app, ms("2026-12-23T13:00")); assertEquals(listOf("b"), titles)
+    }
+
+    @Test fun notificationButtons() {
+        make(NewJob("a", "2026-12-23", "14:00"), NewJob("b", "2026-12-23"), NewJob("c", "2026-12-23", "14:00")); val (a, b, c) = app.db.dated().map { it.id }
+        Reminder.show(app, ms("2026-12-23T14:00")); assertEquals(listOf("Bitti", "1 saat sonra", "Yarın"), shown.first().actions.map { it.title.toString() })
+        Reminder.act(app, Reminder.DONE, c, ms("2026-12-23T14:01")); assertEquals(listOf("a", "b"), titles); assertTrue(app.db.dated().none { it.id == c })
+        Reminder.act(app, Reminder.LATER, a, ms("2026-12-23T14:10")); assertEquals(listOf("b"), titles); Reminder.show(app, ms("2026-12-23T15:09")); assertEquals(listOf("b"), titles)
+        Reminder.show(app, ms("2026-12-23T15:10")); assertEquals(listOf("a", "b"), titles)
+        Reminder.act(app, Reminder.TOMORROW, a, ms("2026-12-23T15:20")); Reminder.act(app, Reminder.TOMORROW, b, ms("2026-12-23T15:20")); assertTrue(shown.isEmpty())
+        assertEquals(listOf("2026-12-24" to "14:00", "2026-12-24" to "09:00"), listOf(a, b).map { dated(it).due to dated(it).remind }); assertNull(dated(a).snooze)
+        Reminder.show(app, ms("2026-12-24T09:00")); assertEquals(listOf("b"), titles); Reminder.act(app, Reminder.DONE, 999); assertEquals(listOf("b"), titles)
+    }
+
+    @Test fun alarmFollowsTheNextTime() {
+        val d = java.time.LocalDate.now().plusDays(1).toString(); app.remind = ""; val z = java.time.ZoneId.systemDefault()
+        app.db.apply(app.db.addThought("a"), answer(listOf(NewJob("iş", d, null, listOf("14:00" to "1 saat önce"))))); val id = app.db.dated().single().id
+        val j = ask("state").getJSONArray("jobs").getJSONObject(0); assertTrue(j.isNull("remind")); assertEquals("""[["14:00","1 saat önce"]]""", j.getJSONArray("times").toString())
+        ask("jobRemind", "id" to id, "remind" to "9:05"); assertEquals(java.time.LocalDate.parse(d).atTime(9, 5).atZone(z).toInstant().toEpochMilli(), alarm); assertEquals("09:05", dated(id).remind)
+        app.db.snooze(id, 5L + System.currentTimeMillis() + 60_000); ask("jobSet", "id" to id, "text" to "yeni ad", "due" to d, "remind" to "09:05"); assertNotNull("ad değişince erteleme düştü", dated(id).snooze)
+        ask("jobSet", "id" to id, "text" to "yeni ad", "due" to d, "remind" to ""); assertTrue(shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.isEmpty())
+        ask("jobRemind", "id" to id, "remind" to null); assertNull(dated(id).remind); assertTrue(runCatching { ask("jobRemind", "id" to id, "remind" to "25:00") }.isFailure)
+    }
+
+    @Test fun finishedJobTakesItsNotificationAway() {
+        app.db.apply(app.db.addThought("a"), answer(listOf(NewJob("iş", "2026-12-23", "14:00"))), 0); Reminder.show(app); assertEquals(1, shown.size); val id = app.db.dated().single().id
+        Reminder.arm(app); assertEquals(1, shown.size); ask("jobRemind", "id" to id, "remind" to ""); assertTrue("haberi kapatılan işin bildirimi durdu", shown.isEmpty())
+        app.db.setRemind(id, "15:00", 0); Reminder.show(app); assertEquals(1, shown.size); ask("jobDone", "id" to id, "done" to true); assertTrue(shown.isEmpty())
     }
 
     @Test fun reminderCanBeTurnedOff() {
